@@ -1,0 +1,4409 @@
+====================================================================================================
+PROYEK AKHIR ADS: ANALISIS RATING DESTINASI WISATA
+====================================================================================================
+
+Terjemahan lengkap notebook FinalProjectADS.ipynb ke dalam Bahasa Indonesia baku. Sebagian besar notebook asli sudah berbahasa Indonesia; bagian berbahasa Inggris diterjemahkan, sedangkan narasi Indonesia yang informal atau terpotong dirapikan tanpa mengubah maknanya. Kode Python, nama variabel, nama tabel/kolom, nama tempat, serta nilai kategori data dipertahankan apa adanya agar tetap sesuai dengan sumber dan dapat dijalankan. Judul bagian (Bagian A–H), keterangan gambar, glosarium, dan “Catatan Penerjemah” merupakan tambahan penerjemah, bukan isi dokumen asli. Format angka pada tabel mengikuti keluaran asli (titik sebagai pemisah desimal). Tanda “...” berarti baris/kolom memang dipotong pada keluaran notebook asli.
+
+
+====================================================================================================
+A. Persiapan, Pemeriksaan, dan Penggabungan Data
+====================================================================================================
+
+--- Sel 0 ----------------------------------------
+
+[KODE]
+import pandas as pd
+
+--- Sel 1 ----------------------------------------
+
+[KODE]
+from google.colab import files
+
+uploaded = files.upload()
+
+[KELUARAN]
+[Widget unggah berkas Google Colab]
+
+[KELUARAN]
+Menyimpan City.xlsx ke City.xlsx
+Menyimpan Continent.xlsx ke Continent.xlsx
+Menyimpan Country.xlsx ke Country.xlsx
+Menyimpan Desk Data 2.txt ke Desk Data 2.txt
+Menyimpan Item.xlsx ke Item.xlsx
+Menyimpan Mode.xlsx ke Mode.xlsx
+Menyimpan Region.xlsx ke Region.xlsx
+Menyimpan Transaction.xlsx ke Transaction.xlsx
+Menyimpan Type.xlsx ke Type.xlsx
+Menyimpan User.xlsx ke User.xlsx
+
+--- Sel 2 ----------------------------------------
+
+[KODE]
+import pandas as pd
+import io
+import os
+
+data = {}
+file_info = []
+
+for filename, content in uploaded.items():
+
+    ext = os.path.splitext(filename)[1].lower()
+
+    if ext == '.xlsx':
+        excel = pd.ExcelFile(io.BytesIO(content))
+
+        for sheet in excel.sheet_names:
+            df = pd.read_excel(
+                io.BytesIO(content),
+                sheet_name=sheet
+            )
+
+            nama = f"{os.path.splitext(filename)[0]}_{sheet}"
+            data[nama] = df
+
+            file_info.append({
+                'Dataset': nama,
+                'Jumlah Baris': df.shape[0],
+                'Jumlah Kolom': df.shape[1],
+                'Kolom': list(df.columns)
+            })
+
+    elif ext == '.txt':
+        print(f"\nPreview file teks: {filename}")
+        print(content.decode('utf-8', errors='replace')[:1500])
+
+info = pd.DataFrame(file_info)
+display(info)
+
+[KELUARAN]
+Pratinjau berkas teks: Desk Data 2.txt
+
+Deskripsi
+
+Dataset ini berisi data transaksi kunjungan wisatawan pada tiga lokasi wisata populer di Indonesia, yaitu Bali, Malang, dan Yogyakarta. Data tersebut memuat riwayat pengalaman wisata yang tercatat di situs web TripAdvisor dan dikumpulkan sejak Oktober 2022 hingga Januari 2023. Dataset ini disediakan untuk mendukung para peneliti, khususnya di bidang pariwisata dan soft computing (komputasi lunak), dan bukan untuk tujuan komersialisasi.
+
+Serangkaian kegiatan telah dilakukan untuk memberdayakan informasi yang tersedia di situs web TripAdvisor, yang dapat diakses publik, terutama pada area antarmuka depan (frontend). Rangkaian kegiatan ini bertujuan menyediakan dataset yang memadai guna membantu peneliti dalam melakukan berbagai studi. Langkah utama pengembangan dataset meliputi crawling (penelusuran dan pengambilan data web), pra-pemrosesan, dan pemodelan. Pada langkah pertama, modul crawl WebHarvy digunakan untuk mengumpulkan informasi pariwisata publik di situs web TripAdvisor. Informasi yang terkumpul berformat data tidak terstruktur dan terdiri atas campuran subjek data yang perlu dinormalisasi. Data mentah tersebut telah diubah ke dalam format data Excel untuk dianalisis lebih lanjut sebelum pra-pemrosesan. Pra-pemrosesan dilakukan agar dataset terhindar dari nilai kosong, nilai yang tidak relevan, dan nilai duplikat. Dataset ini terdiri atas sembilan tabel, yaitu: User, Item, Transaction, Continent, Region, Country, City, Mode
+
+[Keterangan: pratinjau pada notebook asli dibatasi 1.500 karakter sehingga terpotong di sini.]
+
+[TABEL]
+(kolom bagian 1 dari 2)
+(indeks) | Dataset                 | Jumlah Baris | Jumlah Kolom
+---------+-------------------------+--------------+-------------
+0        | City_Cities             | 9143         | 3
+1        | Continent_Continents    | 6            | 2
+2        | Country_Countries       | 165          | 3
+3        | Item_Item               | 30           | 5
+4        | Mode_VisitingMode       | 6            | 2
+5        | Region_Regions          | 22           | 3
+6        | Transaction_Transaction | 52930        | 7
+7        | Type_Types              | 17           | 2
+8        | User_User               | 33530        | 5
+
+(kolom bagian 2 dari 2)
+(indeks) | Kolom
+---------+--------------------------------------------------
+0        | [CityId, CityName, CountryId]
+1        | [ContenentId, Contenent]
+2        | [CountryId, Country, RegionId]
+3        | [AttractionId, AttractionCityId, AttractionTyp...
+4        | [VisitModeId, VisitMode]
+5        | [Region, RegionId, ContentId]
+6        | [TransactionId, UserId, VisitYear, VisitMonth,...
+7        | [AttractionTypeId, AttractionType]
+8        | [UserId, ContenentId, RegionId, CountryId, Cit...
+
+[CATATAN PENERJEMAH] Deskripsi sumber menyebut periode pengumpulan data Oktober 2022–Januari 2023 di Bali, Malang, dan Yogyakarta, sedangkan kolom VisitYear berkisar 2013–2022. Kemungkinan periode pada deskripsi adalah waktu pengambilan data dari situs, bukan waktu kunjungan; hal ini perlu dikonfirmasi ke sumber data.
+
+--- Sel 3 ----------------------------------------
+
+[KODE]
+for nama, df in data.items():
+
+    print("\n" + "="*70)
+    print("DATASET:", nama)
+    print("="*70)
+
+    display(df.head())
+    print("Dimensi:", df.shape)
+    print("Missing Values:", df.isnull().sum().sum())
+    print("Duplikasi:", df.duplicated().sum())
+    print("\nTipe Data:")
+    print(df.dtypes)
+
+[KELUARAN]
+======================================================================
+DATASET: City_Cities
+======================================================================
+
+[TABEL]
+(indeks) | CityId | CityName     | CountryId
+---------+--------+--------------+----------
+0        | 0      | -            | 0
+1        | 1      | Douala       | 1
+2        | 2      | South Region | 1
+3        | 3      | N'Djamena    | 2
+4        | 4      | Kigali       | 3
+
+[KELUARAN]
+Dimensi: (9143, 3)
+Missing Values: 1
+Duplikasi: 0
+
+Tipe Data:
+CityId        int64
+CityName     object
+CountryId     int64
+dtype: object
+
+======================================================================
+DATASET: Continent_Continents
+======================================================================
+
+[TABEL]
+(indeks) | ContenentId | Contenent
+---------+-------------+--------------------
+0        | 0           | -
+1        | 1           | Africa
+2        | 2           | America
+3        | 3           | Asia
+4        | 4           | Australia & Oceania
+
+[KELUARAN]
+Dimensi: (6, 2)
+Missing Values: 0
+Duplikasi: 0
+
+Tipe Data:
+ContenentId     int64
+Contenent      object
+dtype: object
+
+======================================================================
+DATASET: Country_Countries
+======================================================================
+
+[TABEL]
+(indeks) | CountryId | Country  | RegionId
+---------+-----------+----------+---------
+0        | 0         | -        | 0
+1        | 1         | Cameroon | 1
+2        | 2         | Chad     | 1
+3        | 3         | Rwanda   | 1
+4        | 4         | Ethiopia | 2
+
+[KELUARAN]
+Dimensi: (165, 3)
+Missing Values: 0
+Duplikasi: 0
+
+Tipe Data:
+CountryId     int64
+Country      object
+RegionId      int64
+dtype: object
+
+======================================================================
+DATASET: Item_Item
+======================================================================
+
+[TABEL]
+(kolom bagian 1 dari 2)
+(indeks) | AttractionId | AttractionCityId | AttractionTypeId | Attraction
+---------+--------------+------------------+------------------+-------------------------------
+0        | 369          | 1                | 13               | Kuta Beach - Bali
+1        | 481          | 1                | 13               | Nusa Dua Beach
+2        | 640          | 1                | 63               | Sacred Monkey Forest Sanctuary
+3        | 650          | 1                | 13               | Sanur Beach
+4        | 673          | 1                | 13               | Seminyak Beach
+
+(kolom bagian 2 dari 2)
+(indeks) | AttractionAddress
+---------+-----------------------------------------------
+0        | Kuta
+1        | Semenanjung Nusa Dua, Nusa Dua 80517 Indonesia
+2        | Jl. Monkey Forest, Ubud 80571 Indonesia
+3        | Sanur
+4        | Seminyak
+
+[KELUARAN]
+Dimensi: (30, 5)
+Missing Values: 0
+Duplikasi: 0
+
+Tipe Data:
+AttractionId          int64
+AttractionCityId      int64
+AttractionTypeId      int64
+Attraction           object
+AttractionAddress    object
+dtype: object
+
+======================================================================
+DATASET: Mode_VisitingMode
+======================================================================
+
+[TABEL]
+(indeks) | VisitModeId | VisitMode
+---------+-------------+----------
+0        | 0           | -
+1        | 1           | Business
+2        | 2           | Couples
+3        | 3           | Family
+4        | 4           | Friends
+
+[KELUARAN]
+Dimensi: (6, 2)
+Missing Values: 0
+Duplikasi: 0
+
+Tipe Data:
+VisitModeId     int64
+VisitMode      object
+dtype: object
+
+======================================================================
+DATASET: Region_Regions
+======================================================================
+
+[TABEL]
+(indeks) | Region          | RegionId | ContentId
+---------+-----------------+----------+----------
+0        | -               | 0        | 0
+1        | Central Africa  | 1        | 1
+2        | East Africa     | 2        | 1
+3        | North Africa    | 3        | 1
+4        | Southern Africa | 4        | 1
+
+[KELUARAN]
+Dimensi: (22, 3)
+Missing Values: 0
+Duplikasi: 0
+
+Tipe Data:
+Region       object
+RegionId      int64
+ContentId     int64
+dtype: object
+
+======================================================================
+DATASET: Transaction_Transaction
+======================================================================
+
+[TABEL]
+(indeks) | TransactionId | UserId | VisitYear | VisitMonth | VisitMode | AttractionId | Rating
+---------+---------------+--------+-----------+------------+-----------+--------------+-------
+0        | 3             | 70456  | 2022      | 10         | 2         | 640          | 5
+1        | 8             | 7567   | 2022      | 10         | 4         | 640          | 5
+2        | 9             | 79069  | 2022      | 10         | 3         | 640          | 5
+3        | 10            | 31019  | 2022      | 10         | 3         | 640          | 3
+4        | 15            | 43611  | 2022      | 10         | 2         | 640          | 3
+
+[KELUARAN]
+Dimensi: (52930, 7)
+Missing Values: 0
+Duplikasi: 0
+
+Tipe Data:
+TransactionId    int64
+UserId           int64
+VisitYear        int64
+VisitMonth       int64
+VisitMode        int64
+AttractionId     int64
+Rating           int64
+dtype: object
+
+======================================================================
+DATASET: Type_Types
+======================================================================
+
+[TABEL]
+(indeks) | AttractionTypeId | AttractionType
+---------+------------------+----------------------
+0        | 2                | Ancient Ruins
+1        | 10               | Ballets
+2        | 13               | Beaches
+3        | 19               | Caverns & Caves
+4        | 34               | Flea & Street Markets
+
+[KELUARAN]
+Dimensi: (17, 2)
+Missing Values: 0
+Duplikasi: 0
+
+Tipe Data:
+AttractionTypeId     int64
+AttractionType      object
+dtype: object
+
+======================================================================
+DATASET: User_User
+======================================================================
+
+[TABEL]
+(indeks) | UserId | ContenentId | RegionId | CountryId | CityId
+---------+--------+-------------+----------+-----------+-------
+0        | 14     | 5           | 20       | 155       | 220.0
+1        | 16     | 3           | 14       | 101       | 3098.0
+2        | 20     | 4           | 15       | 109       | 4303.0
+3        | 23     | 1           | 4        | 22        | 154.0
+4        | 25     | 3           | 14       | 101       | 3098.0
+
+[KELUARAN]
+Dimensi: (33530, 5)
+Missing Values: 4
+Duplikasi: 0
+
+Tipe Data:
+UserId           int64
+ContenentId      int64
+RegionId         int64
+CountryId        int64
+CityId         float64
+dtype: object
+
+--- Sel 4 ----------------------------------------
+
+[KODE]
+print(data.keys())
+
+[KELUARAN]
+dict_keys(['City_Cities', 'Continent_Continents', 'Country_Countries', 'Item_Item', 'Mode_VisitingMode', 'Region_Regions', 'Transaction_Transaction', 'Type_Types', 'User_User'])
+
+--- Sel 5 ----------------------------------------
+
+[KODE]
+checks = {
+    'Transaction → User': ('Transaction_Transaction', 'UserId', 'User_User', 'UserId'),
+    'Transaction → Item': ('Transaction_Transaction', 'AttractionId', 'Item_Item', 'AttractionId'),
+    'Transaction → Mode': ('Transaction_Transaction', 'VisitMode', 'Mode_VisitingMode', 'VisitModeId'),
+    'User → City': ('User_User', 'CityId', 'City_Cities', 'CityId'),
+    'User → Country': ('User_User', 'CountryId', 'Country_Countries', 'CountryId'),
+    'User → Region': ('User_User', 'RegionId', 'Region_Regions', 'RegionId'),
+    'User → Continent': ('User_User', 'ContenentId', 'Continent_Continents', 'ContenentId'),
+    'Item → Type': ('Item_Item', 'AttractionTypeId', 'Type_Types', 'AttractionTypeId'),
+    'Item → City': ('Item_Item', 'AttractionCityId', 'City_Cities', 'CityId'),
+    'Country → Region': ('Country_Countries', 'RegionId', 'Region_Regions', 'RegionId'),
+    'Region → Continent': ('Region_Regions', 'ContentId', 'Continent_Continents', 'ContenentId')
+}
+
+for nama, (t1, k1, t2, k2) in checks.items():
+    id1 = set(data[t1][k1].dropna())
+    id2 = set(data[t2][k2].dropna())
+
+    tidak_cocok = id1 - id2
+
+    print(f'{nama}: {len(tidak_cocok)} ID tidak cocok')
+    if tidak_cocok:
+        print('Contoh:', list(tidak_cocok)[:5])
+
+[KELUARAN]
+Transaction → User: 0 ID tidak cocok
+Transaction → Item: 0 ID tidak cocok
+Transaction → Mode: 0 ID tidak cocok
+User → City: 0 ID tidak cocok
+User → Country: 0 ID tidak cocok
+User → Region: 0 ID tidak cocok
+User → Continent: 0 ID tidak cocok
+Item → Type: 0 ID tidak cocok
+Item → City: 0 ID tidak cocok
+Country → Region: 0 ID tidak cocok
+Region → Continent: 0 ID tidak cocok
+
+--- Sel 6 ----------------------------------------
+
+[KODE]
+# Pemeriksaan primary key
+primary_keys = {
+    'City_Cities': 'CityId',
+    'Continent_Continents': 'ContenentId',
+    'Country_Countries': 'CountryId',
+    'Item_Item': 'AttractionId',
+    'Mode_VisitingMode': 'VisitModeId',
+    'Region_Regions': 'RegionId',
+    'Transaction_Transaction': 'TransactionId',
+    'Type_Types': 'AttractionTypeId',
+    'User_User': 'UserId'
+}
+
+for tabel, kolom in primary_keys.items():
+    df = data[tabel]
+
+    print(f"\n{tabel}")
+    print("Jumlah duplikasi ID:", df[kolom].duplicated().sum())
+    print("Jumlah missing ID:", df[kolom].isna().sum())
+
+[KELUARAN]
+City_Cities
+Jumlah duplikasi ID: 0
+Jumlah missing ID: 0
+
+Continent_Continents
+Jumlah duplikasi ID: 0
+Jumlah missing ID: 0
+
+Country_Countries
+Jumlah duplikasi ID: 0
+Jumlah missing ID: 0
+
+Item_Item
+Jumlah duplikasi ID: 0
+Jumlah missing ID: 0
+
+Mode_VisitingMode
+Jumlah duplikasi ID: 0
+Jumlah missing ID: 0
+
+Region_Regions
+Jumlah duplikasi ID: 0
+Jumlah missing ID: 0
+
+Transaction_Transaction
+Jumlah duplikasi ID: 0
+Jumlah missing ID: 0
+
+Type_Types
+Jumlah duplikasi ID: 0
+Jumlah missing ID: 0
+
+User_User
+Jumlah duplikasi ID: 0
+Jumlah missing ID: 0
+
+--- Sel 7 ----------------------------------------
+
+[KODE]
+# Mengambil ulang seluruh tabel
+transaction = data['Transaction_Transaction'].copy()
+user = data['User_User'].copy()
+item = data['Item_Item'].copy()
+mode = data['Mode_VisitingMode'].copy()
+city = data['City_Cities'].copy()
+country = data['Country_Countries'].copy()
+region = data['Region_Regions'].copy()
+continent = data['Continent_Continents'].copy()
+types = data['Type_Types'].copy()
+
+# 1. Transaction + User
+master = transaction.merge(
+    user,
+    on='UserId',
+    how='left'
+)
+
+# 2. Transaction + Item
+master = master.merge(
+    item,
+    on='AttractionId',
+    how='left'
+)
+
+# 3. Visiting Mode
+master = master.merge(
+    mode,
+    left_on='VisitMode',
+    right_on='VisitModeId',
+    how='left'
+)
+
+# 4. Attraction Type
+master = master.merge(
+    types,
+    on='AttractionTypeId',
+    how='left'
+)
+
+# 5. City pengguna
+user_city = city.rename(columns={
+    'CityId': 'UserCityId',
+    'CityName': 'UserCityName',
+    'CountryId': 'UserCityCountryId'
+})
+
+master = master.merge(
+    user_city,
+    left_on='CityId',
+    right_on='UserCityId',
+    how='left'
+)
+
+# 6. Country
+country_selected = country.rename(columns={
+    'RegionId': 'CountryRegionId'
+})
+
+master = master.merge(
+    country_selected,
+    on='CountryId',
+    how='left'
+)
+
+# 7. Region
+region_selected = region.rename(columns={
+    'RegionId': 'UserRegionId',
+    'ContentId': 'RegionContinentId'
+})
+
+master = master.merge(
+    region_selected,
+    left_on='RegionId',
+    right_on='UserRegionId',
+    how='left'
+)
+
+# 8. Continent
+master = master.merge(
+    continent,
+    left_on='ContenentId',
+    right_on='ContenentId',
+    how='left'
+)
+
+# 9. City lokasi destinasi wisata
+attraction_city = city.rename(columns={
+    'CityId': 'AttractionCityId',
+    'CityName': 'AttractionCityName',
+    'CountryId': 'AttractionCityCountryId'
+})
+
+master = master.merge(
+    attraction_city,
+    on='AttractionCityId',
+    how='left'
+)
+
+# Hasil akhir
+print("Ukuran master dataset:", master.shape)
+print("Jumlah transaksi awal:", len(transaction))
+print("Jumlah transaksi akhir:", len(master))
+
+[KELUARAN]
+Ukuran master dataset: (52930, 29)
+Jumlah transaksi awal: 52930
+Jumlah transaksi akhir: 52930
+
+--- Sel 8 ----------------------------------------
+
+[KODE]
+# Pemeriksaan struktur dataset
+print("Ukuran dataset:", master.shape)
+
+# Pemeriksaan duplikasi
+print(
+    "Duplikasi TransactionId:",
+    master['TransactionId'].duplicated().sum()
+)
+
+# Pemeriksaan missing value
+missing = pd.DataFrame({
+    'Jumlah Missing': master.isnull().sum(),
+    'Persentase Missing (%)': (
+        master.isnull().mean() * 100
+    ).round(2)
+})
+
+display(
+    missing.sort_values(
+        'Jumlah Missing',
+        ascending=False
+    )
+)
+
+# Statistik deskriptif
+display(master.describe(include='all').T)
+
+[KELUARAN]
+Ukuran dataset: (52930, 29)
+Duplikasi TransactionId: 0
+
+[TABEL]
+(indeks)                | Jumlah Missing | Persentase Missing (%)
+------------------------+----------------+-----------------------
+CityId                  | 8              | 0.02
+UserCityCountryId       | 8              | 0.02
+UserCityId              | 8              | 0.02
+UserCityName            | 8              | 0.02
+UserId                  | 0              | 0.00
+VisitMode_x             | 0              | 0.00
+AttractionId            | 0              | 0.00
+ContenentId             | 0              | 0.00
+Rating                  | 0              | 0.00
+RegionId                | 0              | 0.00
+VisitYear               | 0              | 0.00
+VisitMonth              | 0              | 0.00
+TransactionId           | 0              | 0.00
+AttractionTypeId        | 0              | 0.00
+AttractionCityId        | 0              | 0.00
+CountryId               | 0              | 0.00
+Attraction              | 0              | 0.00
+VisitMode_y             | 0              | 0.00
+VisitModeId             | 0              | 0.00
+AttractionAddress       | 0              | 0.00
+AttractionType          | 0              | 0.00
+Country                 | 0              | 0.00
+CountryRegionId         | 0              | 0.00
+Region                  | 0              | 0.00
+UserRegionId            | 0              | 0.00
+RegionContinentId       | 0              | 0.00
+Contenent               | 0              | 0.00
+AttractionCityName      | 0              | 0.00
+AttractionCityCountryId | 0              | 0.00
+
+[TABEL]
+(kolom bagian 1 dari 3)
+(indeks)                | Jumlah (count) | Nilai unik (unique) | Nilai terbanyak (top)
+------------------------+----------------+---------------------+----------------------------------------
+TransactionId           | 52930.0        | NaN                 | NaN
+UserId                  | 52930.0        | NaN                 | NaN
+VisitYear               | 52930.0        | NaN                 | NaN
+VisitMonth              | 52930.0        | NaN                 | NaN
+VisitMode_x             | 52930.0        | NaN                 | NaN
+AttractionId            | 52930.0        | NaN                 | NaN
+Rating                  | 52930.0        | NaN                 | NaN
+ContenentId             | 52930.0        | NaN                 | NaN
+RegionId                | 52930.0        | NaN                 | NaN
+CountryId               | 52930.0        | NaN                 | NaN
+CityId                  | 52922.0        | NaN                 | NaN
+AttractionCityId        | 52930.0        | NaN                 | NaN
+AttractionTypeId        | 52930.0        | NaN                 | NaN
+Attraction              | 52930          | 30                  | Sacred Monkey Forest Sanctuary
+AttractionAddress       | 52930          | 25                  | Jl. Monkey Forest, Ubud 80571 Indonesia
+VisitModeId             | 52930.0        | NaN                 | NaN
+VisitMode_y             | 52930          | 5                   | Couples
+AttractionType          | 52930          | 17                  | Nature & Wildlife Areas
+UserCityId              | 52922.0        | NaN                 | NaN
+UserCityName            | 52922          | 5545                | Singapore
+UserCityCountryId       | 52922.0        | NaN                 | NaN
+Country                 | 52930          | 153                 | Australia
+CountryRegionId         | 52930.0        | NaN                 | NaN
+Region                  | 52930          | 22                  | Australia
+UserRegionId            | 52930.0        | NaN                 | NaN
+RegionContinentId       | 52930.0        | NaN                 | NaN
+Contenent               | 52930          | 5                   | Asia
+AttractionCityName      | 52930          | 3                   | Douala
+AttractionCityCountryId | 52930.0        | NaN                 | NaN
+
+(kolom bagian 2 dari 3)
+(indeks)                | Frekuensi (freq) | Rata-rata (mean) | Simpangan baku (std) | Minimum (min)
+------------------------+------------------+------------------+----------------------+--------------
+TransactionId           | NaN              | 70415.130474     | 66299.514206         | 3.0
+UserId                  | NaN              | 45024.522596     | 25073.062199         | 14.0
+VisitYear               | NaN              | 2016.351899      | 1.732926             | 2013.0
+VisitMonth              | NaN              | 6.6331           | 3.392979             | 1.0
+VisitMode_x             | NaN              | 2.945759         | 1.000683             | 1.0
+AttractionId            | NaN              | 759.663782       | 210.716111           | 369.0
+Rating                  | NaN              | 4.157699         | 0.970543             | 1.0
+ContenentId             | NaN              | 3.592877         | 1.075526             | 1.0
+RegionId                | NaN              | 14.524353        | 4.186649             | 0.0
+CountryId               | NaN              | 106.297657       | 35.738949            | 1.0
+CityId                  | NaN              | 3398.125373      | 2326.073352          | 1.0
+AttractionCityId        | NaN              | 1.277555         | 0.680015             | 1.0
+AttractionTypeId        | NaN              | 58.919838        | 28.34428             | 2.0
+Attraction              | 13198            | NaN              | NaN                  | NaN
+AttractionAddress       | 13198            | NaN              | NaN                  | NaN
+VisitModeId             | NaN              | 2.945759         | 1.000683             | 1.0
+VisitMode_y             | 21620            | NaN              | NaN                  | NaN
+AttractionType          | 13251            | NaN              | NaN                  | NaN
+UserCityId              | NaN              | 3398.125373      | 2326.073352          | 1.0
+UserCityName            | 2765             | NaN              | NaN                  | NaN
+UserCityCountryId       | NaN              | 92.064775        | 37.473549            | 1.0
+Country                 | 13322            | NaN              | NaN                  | NaN
+CountryRegionId         | NaN              | 14.524202        | 4.186596             | 0.0
+Region                  | 13322            | NaN              | NaN                  | NaN
+UserRegionId            | NaN              | 14.524353        | 4.186649             | 0.0
+RegionContinentId       | NaN              | 3.590761         | 1.078933             | 0.0
+Contenent               | 15693            | NaN              | NaN                  | NaN
+AttractionCityName      | 45170            | NaN              | NaN                  | NaN
+AttractionCityCountryId | NaN              | 1.130947         | 0.337345             | 1.0
+
+(kolom bagian 3 dari 3)
+(indeks)                | 25%      | 50%     | 75%       | Maksimum (max)
+------------------------+----------+---------+-----------+---------------
+TransactionId           | 19646.25 | 42770.5 | 105638.75 | 211241.0
+UserId                  | 23470.0  | 45533.5 | 66667.0   | 88190.0
+VisitYear               | 2015.0   | 2016.0  | 2018.0    | 2022.0
+VisitMonth              | 4.0      | 7.0     | 9.0       | 12.0
+VisitMode_x             | 2.0      | 3.0     | 4.0       | 5.0
+AttractionId            | 640.0    | 737.0   | 841.0     | 1297.0
+Rating                  | 4.0      | 4.0     | 5.0       | 5.0
+ContenentId             | 3.0      | 4.0     | 5.0       | 5.0
+RegionId                | 13.0     | 15.0    | 17.0      | 21.0
+CountryId               | 93.0     | 109.0   | 121.0     | 164.0
+CityId                  | 1434.0   | 3156.0  | 4940.0    | 9142.0
+AttractionCityId        | 1.0      | 1.0     | 1.0       | 3.0
+AttractionTypeId        | 34.0     | 63.0    | 76.0      | 93.0
+Attraction              | NaN      | NaN     | NaN       | NaN
+AttractionAddress       | NaN      | NaN     | NaN       | NaN
+VisitModeId             | 2.0      | 3.0     | 4.0       | 5.0
+VisitMode_y             | NaN      | NaN     | NaN       | NaN
+AttractionType          | NaN      | NaN     | NaN       | NaN
+UserCityId              | 1434.0   | 3156.0  | 4940.0    | 9142.0
+UserCityName            | NaN      | NaN     | NaN       | NaN
+UserCityCountryId       | 51.0     | 101.0   | 109.0     | 164.0
+Country                 | NaN      | NaN     | NaN       | NaN
+CountryRegionId         | 13.0     | 15.0    | 17.0      | 21.0
+Region                  | NaN      | NaN     | NaN       | NaN
+UserRegionId            | 13.0     | 15.0    | 17.0      | 21.0
+RegionContinentId       | 3.0      | 4.0     | 5.0       | 5.0
+Contenent               | NaN      | NaN     | NaN       | NaN
+AttractionCityName      | NaN      | NaN     | NaN       | NaN
+AttractionCityCountryId | 1.0      | 1.0     | 1.0       | 2.0
+
+====================================================================================================
+B. Pemahaman Data (Data Understanding)
+====================================================================================================
+
+--- Sel 9 ----------------------------------------
+
+Pemahaman Data (Data Understanding)
+
+--- Sel 10 ----------------------------------------
+
+[KODE]
+# Melihat dimensi dataset
+print("Jumlah observasi:", master.shape[0])
+print("Jumlah variabel:", master.shape[1])
+
+# Daftar nama variabel dan tipe datanya
+struktur = pd.DataFrame({
+    'Variabel': master.columns,
+    'Tipe Data': master.dtypes.astype(str).values,
+    'Jumlah Missing': master.isnull().sum().values,
+    'Persentase Missing (%)': (
+        master.isnull().mean().values * 100
+    ).round(2)
+})
+
+display(struktur)
+
+[KELUARAN]
+Jumlah observasi: 52930
+Jumlah variabel: 29
+
+[TABEL]
+(indeks) | Variabel                | Tipe Data | Jumlah Missing | Persentase Missing (%)
+---------+-------------------------+-----------+----------------+-----------------------
+0        | TransactionId           | int64     | 0              | 0.00
+1        | UserId                  | int64     | 0              | 0.00
+2        | VisitYear               | int64     | 0              | 0.00
+3        | VisitMonth              | int64     | 0              | 0.00
+4        | VisitMode_x             | int64     | 0              | 0.00
+5        | AttractionId            | int64     | 0              | 0.00
+6        | Rating                  | int64     | 0              | 0.00
+7        | ContenentId             | int64     | 0              | 0.00
+8        | RegionId                | int64     | 0              | 0.00
+9        | CountryId               | int64     | 0              | 0.00
+10       | CityId                  | float64   | 8              | 0.02
+11       | AttractionCityId        | int64     | 0              | 0.00
+12       | AttractionTypeId        | int64     | 0              | 0.00
+13       | Attraction              | object    | 0              | 0.00
+14       | AttractionAddress       | object    | 0              | 0.00
+15       | VisitModeId             | int64     | 0              | 0.00
+16       | VisitMode_y             | object    | 0              | 0.00
+17       | AttractionType          | object    | 0              | 0.00
+18       | UserCityId              | float64   | 8              | 0.02
+19       | UserCityName            | object    | 8              | 0.02
+20       | UserCityCountryId       | float64   | 8              | 0.02
+21       | Country                 | object    | 0              | 0.00
+22       | CountryRegionId         | int64     | 0              | 0.00
+23       | Region                  | object    | 0              | 0.00
+24       | UserRegionId            | int64     | 0              | 0.00
+25       | RegionContinentId       | int64     | 0              | 0.00
+26       | Contenent               | object    | 0              | 0.00
+27       | AttractionCityName      | object    | 0              | 0.00
+28       | AttractionCityCountryId | int64     | 0              | 0.00
+
+--- Sel 11 ----------------------------------------
+
+Karakteristik Data
+
+--- Sel 12 ----------------------------------------
+
+[KODE]
+# Statistik deskriptif seluruh variabel
+display(master.describe(include='all').T)
+
+# Pemeriksaan duplikasi transaksi
+print(
+    "Jumlah duplikasi transaksi:",
+    master['TransactionId'].duplicated().sum()
+)
+
+# Pemeriksaan duplikasi seluruh baris
+print(
+    "Jumlah baris duplikat:",
+    master.duplicated().sum()
+)
+
+# Menampilkan 10 observasi pertama
+display(master.head(10))
+
+[TABEL]
+(kolom bagian 1 dari 3)
+(indeks)                | Jumlah (count) | Nilai unik (unique) | Nilai terbanyak (top)
+------------------------+----------------+---------------------+----------------------------------------
+TransactionId           | 52930.0        | NaN                 | NaN
+UserId                  | 52930.0        | NaN                 | NaN
+VisitYear               | 52930.0        | NaN                 | NaN
+VisitMonth              | 52930.0        | NaN                 | NaN
+VisitMode_x             | 52930.0        | NaN                 | NaN
+AttractionId            | 52930.0        | NaN                 | NaN
+Rating                  | 52930.0        | NaN                 | NaN
+ContenentId             | 52930.0        | NaN                 | NaN
+RegionId                | 52930.0        | NaN                 | NaN
+CountryId               | 52930.0        | NaN                 | NaN
+CityId                  | 52922.0        | NaN                 | NaN
+AttractionCityId        | 52930.0        | NaN                 | NaN
+AttractionTypeId        | 52930.0        | NaN                 | NaN
+Attraction              | 52930          | 30                  | Sacred Monkey Forest Sanctuary
+AttractionAddress       | 52930          | 25                  | Jl. Monkey Forest, Ubud 80571 Indonesia
+VisitModeId             | 52930.0        | NaN                 | NaN
+VisitMode_y             | 52930          | 5                   | Couples
+AttractionType          | 52930          | 17                  | Nature & Wildlife Areas
+UserCityId              | 52922.0        | NaN                 | NaN
+UserCityName            | 52922          | 5545                | Singapore
+UserCityCountryId       | 52922.0        | NaN                 | NaN
+Country                 | 52930          | 153                 | Australia
+CountryRegionId         | 52930.0        | NaN                 | NaN
+Region                  | 52930          | 22                  | Australia
+UserRegionId            | 52930.0        | NaN                 | NaN
+RegionContinentId       | 52930.0        | NaN                 | NaN
+Contenent               | 52930          | 5                   | Asia
+AttractionCityName      | 52930          | 3                   | Douala
+AttractionCityCountryId | 52930.0        | NaN                 | NaN
+
+(kolom bagian 2 dari 3)
+(indeks)                | Frekuensi (freq) | Rata-rata (mean) | Simpangan baku (std) | Minimum (min)
+------------------------+------------------+------------------+----------------------+--------------
+TransactionId           | NaN              | 70415.130474     | 66299.514206         | 3.0
+UserId                  | NaN              | 45024.522596     | 25073.062199         | 14.0
+VisitYear               | NaN              | 2016.351899      | 1.732926             | 2013.0
+VisitMonth              | NaN              | 6.6331           | 3.392979             | 1.0
+VisitMode_x             | NaN              | 2.945759         | 1.000683             | 1.0
+AttractionId            | NaN              | 759.663782       | 210.716111           | 369.0
+Rating                  | NaN              | 4.157699         | 0.970543             | 1.0
+ContenentId             | NaN              | 3.592877         | 1.075526             | 1.0
+RegionId                | NaN              | 14.524353        | 4.186649             | 0.0
+CountryId               | NaN              | 106.297657       | 35.738949            | 1.0
+CityId                  | NaN              | 3398.125373      | 2326.073352          | 1.0
+AttractionCityId        | NaN              | 1.277555         | 0.680015             | 1.0
+AttractionTypeId        | NaN              | 58.919838        | 28.34428             | 2.0
+Attraction              | 13198            | NaN              | NaN                  | NaN
+AttractionAddress       | 13198            | NaN              | NaN                  | NaN
+VisitModeId             | NaN              | 2.945759         | 1.000683             | 1.0
+VisitMode_y             | 21620            | NaN              | NaN                  | NaN
+AttractionType          | 13251            | NaN              | NaN                  | NaN
+UserCityId              | NaN              | 3398.125373      | 2326.073352          | 1.0
+UserCityName            | 2765             | NaN              | NaN                  | NaN
+UserCityCountryId       | NaN              | 92.064775        | 37.473549            | 1.0
+Country                 | 13322            | NaN              | NaN                  | NaN
+CountryRegionId         | NaN              | 14.524202        | 4.186596             | 0.0
+Region                  | 13322            | NaN              | NaN                  | NaN
+UserRegionId            | NaN              | 14.524353        | 4.186649             | 0.0
+RegionContinentId       | NaN              | 3.590761         | 1.078933             | 0.0
+Contenent               | 15693            | NaN              | NaN                  | NaN
+AttractionCityName      | 45170            | NaN              | NaN                  | NaN
+AttractionCityCountryId | NaN              | 1.130947         | 0.337345             | 1.0
+
+(kolom bagian 3 dari 3)
+(indeks)                | 25%      | 50%     | 75%       | Maksimum (max)
+------------------------+----------+---------+-----------+---------------
+TransactionId           | 19646.25 | 42770.5 | 105638.75 | 211241.0
+UserId                  | 23470.0  | 45533.5 | 66667.0   | 88190.0
+VisitYear               | 2015.0   | 2016.0  | 2018.0    | 2022.0
+VisitMonth              | 4.0      | 7.0     | 9.0       | 12.0
+VisitMode_x             | 2.0      | 3.0     | 4.0       | 5.0
+AttractionId            | 640.0    | 737.0   | 841.0     | 1297.0
+Rating                  | 4.0      | 4.0     | 5.0       | 5.0
+ContenentId             | 3.0      | 4.0     | 5.0       | 5.0
+RegionId                | 13.0     | 15.0    | 17.0      | 21.0
+CountryId               | 93.0     | 109.0   | 121.0     | 164.0
+CityId                  | 1434.0   | 3156.0  | 4940.0    | 9142.0
+AttractionCityId        | 1.0      | 1.0     | 1.0       | 3.0
+AttractionTypeId        | 34.0     | 63.0    | 76.0      | 93.0
+Attraction              | NaN      | NaN     | NaN       | NaN
+AttractionAddress       | NaN      | NaN     | NaN       | NaN
+VisitModeId             | 2.0      | 3.0     | 4.0       | 5.0
+VisitMode_y             | NaN      | NaN     | NaN       | NaN
+AttractionType          | NaN      | NaN     | NaN       | NaN
+UserCityId              | 1434.0   | 3156.0  | 4940.0    | 9142.0
+UserCityName            | NaN      | NaN     | NaN       | NaN
+UserCityCountryId       | 51.0     | 101.0   | 109.0     | 164.0
+Country                 | NaN      | NaN     | NaN       | NaN
+CountryRegionId         | 13.0     | 15.0    | 17.0      | 21.0
+Region                  | NaN      | NaN     | NaN       | NaN
+UserRegionId            | 13.0     | 15.0    | 17.0      | 21.0
+RegionContinentId       | 3.0      | 4.0     | 5.0       | 5.0
+Contenent               | NaN      | NaN     | NaN       | NaN
+AttractionCityName      | NaN      | NaN     | NaN       | NaN
+AttractionCityCountryId | 1.0      | 1.0     | 1.0       | 2.0
+
+[KELUARAN]
+Jumlah duplikasi transaksi: 0
+Jumlah baris duplikat: 0
+
+[TABEL]
+(kolom bagian 1 dari 4)
+(indeks) | TransactionId | UserId | VisitYear | VisitMonth | VisitMode_x | AttractionId | Rating
+---------+---------------+--------+-----------+------------+-------------+--------------+-------
+0        | 3             | 70456  | 2022      | 10         | 2           | 640          | 5
+1        | 8             | 7567   | 2022      | 10         | 4           | 640          | 5
+2        | 9             | 79069  | 2022      | 10         | 3           | 640          | 5
+3        | 10            | 31019  | 2022      | 10         | 3           | 640          | 3
+4        | 15            | 43611  | 2022      | 10         | 2           | 640          | 3
+5        | 18            | 43471  | 2022      | 10         | 4           | 640          | 5
+6        | 22            | 76492  | 2022      | 9          | 2           | 640          | 4
+7        | 23            | 20977  | 2022      | 10         | 4           | 640          | 5
+8        | 28            | 18655  | 2022      | 9          | 2           | 640          | 3
+9        | 29            | 62907  | 2022      | 9          | 2           | 640          | 5
+
+(kolom bagian 2 dari 4)
+(indeks) | ContenentId | RegionId | CountryId | ... | UserCityName  | UserCityCountryId | Country
+---------+-------------+----------+-----------+-----+---------------+-------------------+---------------
+0        | 5           | 21       | 163       | ... | Guildford     | 109.0             | United Kingdom
+1        | 2           | 8        | 48        | ... | Ontario       | 48.0              | Canada
+2        | 2           | 9        | 54        | ... | Brazil        | 51.0              | Brazil
+3        | 5           | 17       | 135       | ... | Zurich        | 48.0              | Switzerland
+4        | 5           | 21       | 163       | ... | Manchester    | 51.0              | United Kingdom
+5        | 2           | 8        | 51        | ... | San Francisco | 51.0              | United States
+6        | 1           | 2        | 9         | ... | Arusha        | 9.0               | Tanzania
+7        | 5           | 21       | 163       | ... | Edinburgh     | 163.0             | United Kingdom
+8        | 1           | 4        | 22        | ... | Durban        | 22.0              | South Africa
+9        | 2           | 8        | 51        | ... | Alexandria    | 14.0              | United States
+
+(kolom bagian 3 dari 4)
+(indeks) | CountryRegionId | Region           | UserRegionId | RegionContinentId | Contenent
+---------+-----------------+------------------+--------------+-------------------+----------
+0        | 21              | Western Europe   | 21           | 5                 | Europe
+1        | 8               | Northern America | 8            | 2                 | America
+2        | 9               | South America    | 9            | 2                 | America
+3        | 17              | Central Europe   | 17           | 5                 | Europe
+4        | 21              | Western Europe   | 21           | 5                 | Europe
+5        | 8               | Northern America | 8            | 2                 | America
+6        | 2               | East Africa      | 2            | 1                 | Africa
+7        | 21              | Western Europe   | 21           | 5                 | Europe
+8        | 4               | Southern Africa  | 4            | 1                 | Africa
+9        | 8               | Northern America | 8            | 2                 | America
+
+(kolom bagian 4 dari 4)
+(indeks) | AttractionCityName | AttractionCityCountryId
+---------+--------------------+------------------------
+0        | Douala             | 1
+1        | Douala             | 1
+2        | Douala             | 1
+3        | Douala             | 1
+4        | Douala             | 1
+5        | Douala             | 1
+6        | Douala             | 1
+7        | Douala             | 1
+8        | Douala             | 1
+9        | Douala             | 1
+
+[CATATAN PENERJEMAH] Kolom AttractionCityName berisi “Douala” (kota di Kamerun) untuk destinasi seperti yang berada di Bali. Ini tampaknya masalah pemetaan pada data sumber; nilainya dipertahankan apa adanya.
+
+--- Sel 13 ----------------------------------------
+
+Pemeriksaan Distribusi Variabel Utama
+
+--- Sel 14 ----------------------------------------
+
+[KODE]
+variabel_kategorik = [
+    'VisitYear',
+    'VisitMonth',
+    'VisitMode',
+    'VisitMode',
+    'AttractionType',
+    'Country',
+    'Contenent',
+    'Rating'
+]
+
+for kolom in variabel_kategorik:
+    if kolom in master.columns:
+        print(f"\nDistribusi {kolom}")
+        display(
+            master[kolom]
+            .value_counts(dropna=False)
+            .head(15)
+        )
+
+[KELUARAN]
+Distribusi VisitYear
+
+[TABEL]
+VisitYear | Jumlah (count)
+----------+---------------
+2016      | 12823
+2017      | 9444
+2015      | 8687
+2018      | 7461
+2019      | 5913
+2014      | 4808
+2013      | 2983
+2020      | 529
+2022      | 247
+2021      | 35
+
+[KELUARAN]
+Distribusi VisitMonth
+
+[TABEL]
+VisitMonth | Jumlah (count)
+-----------+---------------
+8          | 5026
+9          | 4917
+7          | 4861
+10         | 4715
+12         | 4542
+1          | 4458
+4          | 4445
+6          | 4361
+5          | 4316
+11         | 3846
+3          | 3772
+2          | 3671
+
+[KELUARAN]
+Distribusi AttractionType
+
+[TABEL]
+AttractionType                 | Jumlah (count)
+-------------------------------+---------------
+Nature & Wildlife Areas        | 13251
+Beaches                        | 10917
+Religious Sites                | 6711
+Water Parks                    | 6429
+Points of Interest & Landmarks | 6252
+Volcanos                       | 2318
+Waterfalls                     | 2245
+Flea & Street Markets          | 1324
+History Museums                | 978
+Historic Sites                 | 798
+Ancient Ruins                  | 581
+National Parks                 | 511
+Ballets                        | 377
+Caverns & Caves                | 135
+Neighborhoods                  | 44
+
+[KELUARAN]
+Distribusi Country
+
+[TABEL]
+Country              | Jumlah (count)
+---------------------+---------------
+Australia            | 13322
+United Kingdom       | 6722
+United States        | 6261
+Indonesia            | 4842
+Singapore            | 2807
+India                | 2543
+Malaysia             | 1581
+Canada               | 1486
+New Zealand          | 1479
+Netherlands          | 859
+China                | 645
+Poland               | 644
+South Africa         | 630
+Germany              | 538
+United Arab Emirates | 529
+
+[KELUARAN]
+Distribusi Contenent
+
+[TABEL]
+Contenent           | Jumlah (count)
+--------------------+---------------
+Asia                | 15693
+Australia & Oceania | 14852
+Europe              | 13278
+America             | 8187
+Africa              | 920
+
+[KELUARAN]
+Distribusi Rating
+
+[TABEL]
+Rating | Jumlah (count)
+-------+---------------
+5      | 23936
+4      | 17966
+3      | 7730
+2      | 2035
+1      | 1263
+
+====================================================================================================
+C. Visualisasi Data
+====================================================================================================
+
+--- Sel 15 ----------------------------------------
+
+Visualisasi Umum
+
+--- Sel 16 ----------------------------------------
+
+[KODE]
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+# Pengaturan visualisasi
+sns.set_theme(style="whitegrid")
+plt.rcParams['figure.figsize'] = (10, 5)
+plt.rcParams['font.size'] = 10
+
+--- Sel 17 ----------------------------------------
+
+[KODE]
+tahun = master['VisitYear'].value_counts().sort_index()
+
+plt.figure(figsize=(10, 5))
+sns.barplot(x=tahun.index, y=tahun.values)
+
+plt.title('Distribusi Transaksi Berdasarkan Tahun')
+plt.xlabel('Tahun Kunjungan')
+plt.ylabel('Jumlah Transaksi')
+plt.xticks(rotation=45)
+plt.tight_layout()
+plt.show()
+
+
+
+bulan = master['VisitMonth'].value_counts().sort_index()
+
+nama_bulan = [
+    'Januari', 'Februari', 'Maret', 'April',
+    'Mei', 'Juni', 'Juli', 'Agustus',
+    'September', 'Oktober', 'November', 'Desember'
+]
+
+plt.figure(figsize=(12, 5))
+sns.barplot(
+    x=[nama_bulan[i-1] for i in bulan.index],
+    y=bulan.values
+)
+
+plt.title('Distribusi Transaksi Berdasarkan Bulan')
+plt.xlabel('Bulan Kunjungan')
+plt.ylabel('Jumlah Transaksi')
+plt.xticks(rotation=45)
+plt.tight_layout()
+plt.show()
+
+
+jenis = master['AttractionType'].value_counts().sort_values()
+
+plt.figure(figsize=(11, 7))
+sns.barplot(
+    x=jenis.values,
+    y=jenis.index
+)
+
+plt.title('Distribusi Transaksi Berdasarkan Jenis Destinasi')
+plt.xlabel('Jumlah Transaksi')
+plt.ylabel('Jenis Destinasi')
+plt.tight_layout()
+plt.show()
+
+
+negara = master['Country'].value_counts().head(10).sort_values()
+
+plt.figure(figsize=(10, 6))
+sns.barplot(
+    x=negara.values,
+    y=negara.index
+)
+
+plt.title('10 Negara Asal Wisatawan dengan Transaksi Terbanyak')
+plt.xlabel('Jumlah Transaksi')
+plt.ylabel('Negara')
+plt.tight_layout()
+plt.show()
+
+
+
+benua = master['Contenent'].value_counts().sort_values()
+
+plt.figure(figsize=(9, 5))
+sns.barplot(
+    x=benua.values,
+    y=benua.index
+)
+
+plt.title('Distribusi Transaksi Berdasarkan Benua')
+plt.xlabel('Jumlah Transaksi')
+plt.ylabel('Benua')
+plt.tight_layout()
+plt.show()
+
+
+rating = master['Rating'].value_counts().sort_index()
+
+plt.figure(figsize=(9, 5))
+sns.barplot(
+    x=rating.index,
+    y=rating.values
+)
+
+plt.title('Distribusi Rating Destinasi Wisata')
+plt.xlabel('Rating')
+plt.ylabel('Jumlah Transaksi')
+plt.xticks([1, 2, 3, 4, 5])
+plt.tight_layout()
+plt.show()
+
+[GAMBAR] Distribusi Transaksi Berdasarkan Tahun. Puncak pada 2016; turun tajam mulai 2020.
+
+[GAMBAR] Distribusi Transaksi Berdasarkan Bulan. Tertinggi pada Agustus, terendah pada Februari.
+
+[GAMBAR] Distribusi Transaksi Berdasarkan Jenis Destinasi. Nature & Wildlife Areas dan Beaches paling dominan.
+
+[GAMBAR] 10 Negara Asal Wisatawan dengan Transaksi Terbanyak. Australia berada di urutan pertama, disusul United Kingdom dan United States; Indonesia keempat.
+
+[GAMBAR] Distribusi Transaksi Berdasarkan Benua. Asia tertinggi, Africa terendah.
+
+[GAMBAR] Distribusi Rating Destinasi Wisata. Rating 5 paling banyak, diikuti rating 4.
+
+--- Sel 18 ----------------------------------------
+
+Visualisasi Berdasarkan Waktu
+
+--- Sel 19 ----------------------------------------
+
+[KODE]
+# Membuat tabel silang tahun dan bulan
+tren = pd.crosstab(
+    master['VisitYear'],
+    master['VisitMonth']
+)
+
+plt.figure(figsize=(13, 6))
+sns.heatmap(
+    tren,
+    cmap='YlGnBu',
+    annot=True,
+    fmt=',.0f',
+    linewidths=0.3
+)
+
+plt.title('Heatmap Jumlah Transaksi Berdasarkan Tahun dan Bulan')
+plt.xlabel('Bulan')
+plt.ylabel('Tahun')
+plt.tight_layout()
+plt.show()
+
+[GAMBAR] Heatmap (peta panas) Jumlah Transaksi Berdasarkan Tahun dan Bulan.
+
+[TABEL] Angka yang tertera pada heatmap (disalin dari gambar)
+Tahun | 1    | 2   | 3   | 4    | 5   | 6   | 7    | 8    | 9    | 10   | 11  | 12
+------+------+-----+-----+------+-----+-----+------+------+------+------+-----+-----
+2013  | 207  | 186 | 238 | 222  | 242 | 257 | 316  | 281  | 271  | 261  | 214 | 288
+2014  | 276  | 230 | 278 | 335  | 329 | 375 | 486  | 531  | 530  | 499  | 473 | 466
+2015  | 321  | 347 | 315 | 390  | 589 | 816 | 869  | 1005 | 1019 | 1096 | 813 | 1107
+2016  | 1144 | 892 | 883 | 897  | 898 | 923 | 1056 | 1353 | 1325 | 1225 | 994 | 1233
+2017  | 1123 | 775 | 884 | 1165 | 950 | 706 | 710  | 715  | 604  | 590  | 624 | 598
+2018  | 612  | 584 | 638 | 801  | 738 | 659 | 701  | 640  | 609  | 562  | 413 | 504
+2019  | 497  | 496 | 455 | 611  | 543 | 597 | 653  | 449  | 524  | 448  | 306 | 334
+2020  | 272  | 150 | 77  | 3    | 1   | 2   | 4    | 2    | 1    | 2    | 6   | 9
+2021  | 4    | 4   | 2   | 1    | 4   | 2   | 4    | 1    | 0    | 7    | 3   | 3
+2022  | 2    | 7   | 2   | 20   | 22  | 24  | 62   | 49   | 34   | 25   | 0   | 0
+
+--- Sel 20 ----------------------------------------
+
+[KODE]
+print(master.columns.tolist())
+
+[KELUARAN]
+['TransactionId', 'UserId', 'VisitYear', 'VisitMonth', 'VisitMode_x', 'AttractionId', 'Rating', 'ContenentId', 'RegionId', 'CountryId', 'CityId', 'AttractionCityId', 'AttractionTypeId', 'Attraction', 'AttractionAddress', 'VisitModeId', 'VisitMode_y', 'AttractionType', 'UserCityId', 'UserCityName', 'UserCityCountryId', 'Country', 'CountryRegionId', 'Region', 'UserRegionId', 'RegionContinentId', 'Contenent', 'AttractionCityName', 'AttractionCityCountryId']
+
+====================================================================================================
+D. Statistik Deskriptif dan Pengujian Awal
+====================================================================================================
+
+--- Sel 21 ----------------------------------------
+
+[KODE]
+# Memilih variabel yang relevan
+selected_features = [
+    'UserId',
+    'Rating',
+    'AttractionType',
+    'VisitMode_y',
+    'Country',
+    'Contenent'
+]
+
+# Membuat dataset analisis
+analysis_data = master[selected_features].copy()
+
+# Mengubah nama kolom agar lebih mudah digunakan
+analysis_data = analysis_data.rename(
+    columns={'VisitMode_y': 'VisitMode'}
+)
+
+print("Ukuran dataset:", analysis_data.shape)
+display(analysis_data.head())
+
+[KELUARAN]
+Ukuran dataset: (52930, 6)
+
+[TABEL]
+(indeks) | UserId | Rating | AttractionType          | VisitMode | Country        | Contenent
+---------+--------+--------+-------------------------+-----------+----------------+----------
+0        | 70456  | 5      | Nature & Wildlife Areas | Couples   | United Kingdom | Europe
+1        | 7567   | 5      | Nature & Wildlife Areas | Friends   | Canada         | America
+2        | 79069  | 5      | Nature & Wildlife Areas | Family    | Brazil         | America
+3        | 31019  | 3      | Nature & Wildlife Areas | Family    | Switzerland    | Europe
+4        | 43611  | 3      | Nature & Wildlife Areas | Couples   | United Kingdom | Europe
+
+--- Sel 22 ----------------------------------------
+
+[KODE]
+descriptive_rating = (
+    analysis_data
+    .groupby('AttractionType')['Rating']
+    .agg(['count', 'mean', 'median', 'std'])
+    .sort_values('count', ascending=False)
+)
+
+display(descriptive_rating)
+
+[TABEL]
+AttractionType                 | Jumlah (count) | Rata-rata (mean) | Median | Simpangan baku (std)
+-------------------------------+----------------+------------------+--------+---------------------
+Nature & Wildlife Areas        | 13251          | 4.266848         | 4.0    | 0.874133
+Beaches                        | 10917          | 3.845745         | 4.0    | 1.124783
+Religious Sites                | 6711           | 4.207123         | 4.0    | 0.896433
+Water Parks                    | 6429           | 4.646601         | 5.0    | 0.642447
+Points of Interest & Landmarks | 6252           | 4.131158         | 4.0    | 0.954948
+Volcanos                       | 2318           | 4.101381         | 4.0    | 0.939971
+Waterfalls                     | 2245           | 3.897105         | 4.0    | 0.991324
+Flea & Street Markets          | 1324           | 3.869335         | 4.0    | 0.989894
+History Museums                | 978            | 4.256646         | 4.0    | 0.898413
+Historic Sites                 | 798            | 3.538847         | 4.0    | 1.073401
+Ancient Ruins                  | 581            | 4.058520         | 4.0    | 0.998283
+National Parks                 | 511            | 4.416830         | 5.0    | 0.912028
+Ballets                        | 377            | 4.180371         | 4.0    | 0.944940
+Caverns & Caves                | 135            | 4.503704         | 5.0    | 0.751854
+Neighborhoods                  | 44             | 4.318182         | 5.0    | 0.856513
+Speciality Museums             | 31             | 4.032258         | 4.0    | 1.079626
+Spas                           | 28             | 4.571429         | 5.0    | 0.741798
+
+--- Sel 23 ----------------------------------------
+
+1. Interpretasi Statistik Deskriptif
+
+Berdasarkan hasil perhitungan, terdapat beberapa temuan menarik:
+
+1. Water Parks memiliki rata-rata rating tertinggi, yaitu 4,65 dengan median 5. Hal ini menunjukkan bahwa destinasi wisata kategori taman air cenderung memperoleh penilaian yang tinggi.
+2. Historic Sites memiliki rata-rata rating terendah, yaitu 3,54, meskipun mediannya tetap 4.
+3. Nature & Wildlife Areas memiliki jumlah transaksi terbanyak, yaitu 13.251 transaksi, dengan rata-rata rating 4,27.
+4. Beaches menempati urutan kedua berdasarkan jumlah transaksi, tetapi rata-rata ratingnya relatif lebih rendah, yaitu 3,85.
+5. Beberapa kategori memiliki jumlah transaksi sangat sedikit, misalnya Spas (28), Speciality Museums (31), dan Neighborhoods (44). Hasil statistik pada kelompok-kelompok ini perlu ditafsirkan secara hati-hati.
+
+Temuan sementara: Jenis destinasi dengan jumlah transaksi terbanyak belum tentu memiliki rata-rata rating tertinggi. Sebagai contoh, Nature & Wildlife Areas memiliki transaksi terbanyak, sedangkan Water Parks memiliki rata-rata rating tertinggi.
+
+Karena rating berskala ordinal (1–5) dan kita ingin membandingkan rating pada 17 jenis destinasi, uji Kruskal-Wallis dapat digunakan sebagai pengujian awal.
+
+Namun, perlu diingat bahwa beberapa pengguna mungkin melakukan transaksi berulang. Kita perlu memeriksa hal tersebut sebelum menarik kesimpulan inferensial.
+
+--- Sel 24 ----------------------------------------
+
+[KODE]
+from scipy.stats import kruskal
+
+# Membentuk kelompok rating berdasarkan jenis destinasi
+rating_groups = [
+    group['Rating'].dropna().values
+    for name, group in analysis_data.groupby('AttractionType')
+]
+
+# Melakukan pengujian
+H_statistic, p_value = kruskal(*rating_groups)
+
+print("HASIL UJI KRUSKAL-WALLIS")
+print("H-statistic:", H_statistic)
+print("P-value:", p_value)
+
+alpha = 0.05
+
+if p_value < alpha:
+    print("Keputusan: Tolak H0")
+    print("Terdapat perbedaan distribusi rating yang signifikan.")
+else:
+    print("Keputusan: Gagal Tolak H0")
+    print("Tidak terdapat bukti perbedaan distribusi rating yang signifikan.")
+
+[KELUARAN]
+HASIL UJI KRUSKAL-WALLIS
+H-statistic: 3772.194850878413
+P-value: 0.0
+Keputusan: Tolak H0
+Terdapat perbedaan distribusi rating yang signifikan.
+
+--- Sel 25 ----------------------------------------
+
+Berdasarkan hasil pengujian Kruskal-Wallis, diperoleh nilai statistik H sebesar 3772,195 dengan P-value kurang dari 0,05. Dengan demikian, keputusan pengujian adalah menolak H₀. Hasil tersebut menunjukkan bahwa terdapat perbedaan distribusi rating yang signifikan secara statistik pada berbagai jenis destinasi wisata. Temuan ini mengindikasikan bahwa jenis destinasi wisata berkaitan dengan variasi penilaian yang diberikan oleh wisatawan.
+
+Uji Kruskal-Wallis hanya menunjukkan bahwa terdapat perbedaan pada setidaknya satu kelompok. Pengujian ini belum menjelaskan jenis destinasi mana yang memiliki perbedaan rating.
+
+Oleh karena itu, kita perlu melakukan uji lanjut menggunakan Dunn’s Post-Hoc Test dengan koreksi Bonferroni untuk mengendalikan risiko kesalahan akibat banyaknya perbandingan.
+
+--- Sel 26 ----------------------------------------
+
+[KODE]
+!pip install scikit-posthocs -q
+
+--- Sel 27 ----------------------------------------
+
+[KODE]
+import scikit_posthocs as sp
+
+# Dunn's test dengan koreksi Bonferroni
+posthoc = sp.posthoc_dunn(
+    analysis_data,
+    val_col='Rating',
+    group_col='AttractionType',
+    p_adjust='bonferroni'
+)
+
+print("HASIL DUNN'S POST-HOC TEST")
+display(posthoc.round(4))
+
+[KELUARAN]
+HASIL DUNN'S POST-HOC TEST
+
+[TABEL]
+(kolom bagian 1 dari 5)
+(indeks)                       | Ancient Ruins | Ballets | Beaches | Caverns & Caves
+-------------------------------+---------------+---------+---------+----------------
+Ancient Ruins                  | 1.0000        | 1.0000  | 0.0040  | 0.0000
+Ballets                        | 1.0000        | 1.0000  | 0.0000  | 0.0488
+Beaches                        | 0.0040        | 0.0000  | 1.0000  | 0.0000
+Caverns & Caves                | 0.0000        | 0.0488  | 0.0000  | 1.0000
+Flea & Street Markets          | 0.0009        | 0.0000  | 1.0000  | 0.0000
+Historic Sites                 | 0.0000        | 0.0000  | 0.0000  | 0.0000
+History Museums                | 0.0134        | 1.0000  | 0.0000  | 0.2905
+National Parks                 | 0.0000        | 0.0011  | 0.0000  | 1.0000
+Nature & Wildlife Areas        | 0.0001        | 1.0000  | 0.0000  | 0.1684
+Neighborhoods                  | 1.0000        | 1.0000  | 0.4239  | 1.0000
+Points of Interest & Landmarks | 1.0000        | 1.0000  | 0.0000  | 0.0002
+Religious Sites                | 0.1706        | 1.0000  | 0.0000  | 0.0092
+Spas                           | 0.3643        | 1.0000  | 0.0082  | 1.0000
+Speciality Museums             | 1.0000        | 1.0000  | 1.0000  | 1.0000
+Volcanos                       | 1.0000        | 1.0000  | 0.0000  | 0.0000
+Water Parks                    | 0.0000        | 0.0000  | 0.0000  | 1.0000
+Waterfalls                     | 0.0062        | 0.0000  | 1.0000  | 0.0000
+
+(kolom bagian 2 dari 5)
+(indeks)                       | Flea & Street Markets | Historic Sites | History Museums | National Parks
+-------------------------------+-----------------------+----------------+-----------------+---------------
+Ancient Ruins                  | 0.0009                | 0.0000         | 0.0134          | 0.0000
+Ballets                        | 0.0000                | 0.0000         | 1.0000          | 0.0011
+Beaches                        | 1.0000                | 0.0000         | 0.0000          | 0.0000
+Caverns & Caves                | 0.0000                | 0.0000         | 0.2905          | 1.0000
+Flea & Street Markets          | 1.0000                | 0.0000         | 0.0000          | 0.0000
+Historic Sites                 | 0.0000                | 1.0000         | 0.0000          | 0.0000
+History Museums                | 0.0000                | 0.0000         | 1.0000          | 0.0043
+National Parks                 | 0.0000                | 0.0000         | 0.0043          | 1.0000
+Nature & Wildlife Areas        | 0.0000                | 0.0000         | 1.0000          | 0.0001
+Neighborhoods                  | 0.1755                | 0.0000         | 1.0000          | 1.0000
+Points of Interest & Landmarks | 0.0000                | 0.0000         | 0.0147          | 0.0000
+Religious Sites                | 0.0000                | 0.0000         | 1.0000          | 0.0000
+Spas                           | 0.0034                | 0.0000         | 1.0000          | 1.0000
+Speciality Museums             | 1.0000                | 0.6847         | 1.0000          | 1.0000
+Volcanos                       | 0.0000                | 0.0000         | 0.0004          | 0.0000
+Water Parks                    | 0.0000                | 0.0000         | 0.0000          | 0.0001
+Waterfalls                     | 1.0000                | 0.0000         | 0.0000          | 0.0000
+
+(kolom bagian 3 dari 5)
+(indeks)                       | Nature & Wildlife Areas | Neighborhoods | Points of Interest & Landmarks
+-------------------------------+-------------------------+---------------+-------------------------------
+Ancient Ruins                  | 0.0001                  | 1.0000        | 1.0000
+Ballets                        | 1.0000                  | 1.0000        | 1.0000
+Beaches                        | 0.0000                  | 0.4239        | 0.0000
+Caverns & Caves                | 0.1684                  | 1.0000        | 0.0002
+Flea & Street Markets          | 0.0000                  | 0.1755        | 0.0000
+Historic Sites                 | 0.0000                  | 0.0000        | 0.0000
+History Museums                | 1.0000                  | 1.0000        | 0.0147
+National Parks                 | 0.0001                  | 1.0000        | 0.0000
+Nature & Wildlife Areas        | 1.0000                  | 1.0000        | 0.0000
+Neighborhoods                  | 1.0000                  | 1.0000        | 1.0000
+Points of Interest & Landmarks | 0.0000                  | 1.0000        | 1.0000
+Religious Sites                | 0.0011                  | 1.0000        | 0.0127
+Spas                           | 1.0000                  | 1.0000        | 0.9629
+Speciality Museums             | 1.0000                  | 1.0000        | 1.0000
+Volcanos                       | 0.0000                  | 1.0000        | 1.0000
+Water Parks                    | 0.0000                  | 1.0000        | 0.0000
+Waterfalls                     | 0.0000                  | 0.3544        | 0.0000
+
+(kolom bagian 4 dari 5)
+(indeks)                       | Religious Sites | Spas   | Speciality Museums | Volcanos | Water Parks
+-------------------------------+-----------------+--------+--------------------+----------+------------
+Ancient Ruins                  | 0.1706          | 0.3643 | 1.0000             | 1.0000   | 0.0000
+Ballets                        | 1.0000          | 1.0000 | 1.0000             | 1.0000   | 0.0000
+Beaches                        | 0.0000          | 0.0082 | 1.0000             | 0.0000   | 0.0000
+Caverns & Caves                | 0.0092          | 1.0000 | 1.0000             | 0.0000   | 1.0000
+Flea & Street Markets          | 0.0000          | 0.0034 | 1.0000             | 0.0000   | 0.0000
+Historic Sites                 | 0.0000          | 0.0000 | 0.6847             | 0.0000   | 0.0000
+History Museums                | 1.0000          | 1.0000 | 1.0000             | 0.0004   | 0.0000
+National Parks                 | 0.0000          | 1.0000 | 1.0000             | 0.0000   | 0.0001
+Nature & Wildlife Areas        | 0.0011          | 1.0000 | 1.0000             | 0.0000   | 0.0000
+Neighborhoods                  | 1.0000          | 1.0000 | 1.0000             | 1.0000   | 1.0000
+Points of Interest & Landmarks | 0.0127          | 0.9629 | 1.0000             | 1.0000   | 0.0000
+Religious Sites                | 1.0000          | 1.0000 | 1.0000             | 0.0003   | 0.0000
+Spas                           | 1.0000          | 1.0000 | 1.0000             | 0.4752   | 1.0000
+Speciality Museums             | 1.0000          | 1.0000 | 1.0000             | 1.0000   | 0.0291
+Volcanos                       | 0.0003          | 0.4752 | 1.0000             | 1.0000   | 0.0000
+Water Parks                    | 0.0000          | 1.0000 | 0.0291             | 0.0000   | 1.0000
+Waterfalls                     | 0.0000          | 0.0069 | 1.0000             | 0.0000   | 0.0000
+
+(kolom bagian 5 dari 5)
+(indeks)                       | Waterfalls
+-------------------------------+-----------
+Ancient Ruins                  | 0.0062
+Ballets                        | 0.0000
+Beaches                        | 1.0000
+Caverns & Caves                | 0.0000
+Flea & Street Markets          | 1.0000
+Historic Sites                 | 0.0000
+History Museums                | 0.0000
+National Parks                 | 0.0000
+Nature & Wildlife Areas        | 0.0000
+Neighborhoods                  | 0.3544
+Points of Interest & Landmarks | 0.0000
+Religious Sites                | 0.0000
+Spas                           | 0.0069
+Speciality Museums             | 1.0000
+Volcanos                       | 0.0000
+Water Parks                    | 0.0000
+Waterfalls                     | 1.0000
+
+--- Sel 28 ----------------------------------------
+
+[KODE]
+import pandas as pd
+
+# Mengubah matriks menjadi daftar pasangan
+posthoc_pairs = posthoc.where(
+    posthoc.where(
+        ~pd.DataFrame(
+            [[i == j for j in posthoc.columns]
+             for i in posthoc.index],
+            index=posthoc.index,
+            columns=posthoc.columns
+        )
+    ).notna()
+).stack().reset_index()
+
+posthoc_pairs.columns = [
+    'AttractionType_1',
+    'AttractionType_2',
+    'P_value'
+]
+
+# Mengambil pasangan dengan perbedaan signifikan
+significant_pairs = posthoc_pairs[
+    posthoc_pairs['P_value'] < 0.05
+].sort_values('P_value')
+
+display(significant_pairs)
+
+[TABEL]
+(indeks) | AttractionType_1               | AttractionType_2               | P_value
+---------+--------------------------------+--------------------------------+--------------
+46       | Beaches                        | Water Parks                    | 0.000000e+00
+242      | Water Parks                    | Beaches                        | 0.000000e+00
+255      | Water Parks                    | Waterfalls                     | 1.210421e-261
+271      | Waterfalls                     | Water Parks                    | 1.210421e-261
+250      | Water Parks                    | Points of Interest & Landmarks | 7.976685e-240
+...      | ...                            | ...                            | ...
+166      | Points of Interest & Landmarks | History Museums                | 1.467594e-02
+222      | Speciality Museums             | Water Parks                    | 2.906465e-02
+253      | Water Parks                    | Speciality Museums             | 2.906465e-02
+49       | Caverns & Caves                | Ballets                        | 4.882709e-02
+18       | Ballets                        | Caverns & Caves                | 4.882709e-02
+
+--- Sel 29 ----------------------------------------
+
+Penghitungan Ukuran Efek
+
+--- Sel 30 ----------------------------------------
+
+[KODE]
+H = H_statistic
+n = len(analysis_data)
+k = analysis_data['AttractionType'].nunique()
+
+epsilon_squared = (H - k + 1) / (n - k)
+
+print("Epsilon Squared:", epsilon_squared)
+
+
+total_transaksi = len(analysis_data)
+jumlah_pengguna = analysis_data['UserId'].nunique()
+
+frekuensi_pengguna = analysis_data['UserId'].value_counts()
+
+print("Total transaksi:", total_transaksi)
+print("Jumlah pengguna unik:", jumlah_pengguna)
+print("Pengguna dengan transaksi berulang:",
+      (frekuensi_pengguna > 1).sum())
+print("Rata-rata transaksi per pengguna:",
+      total_transaksi / jumlah_pengguna)
+
+[KELUARAN]
+Epsilon Squared: 0.0709881286428366
+Total transaksi: 52930
+Jumlah pengguna unik: 33530
+Pengguna dengan transaksi berulang: 10618
+Rata-rata transaksi per pengguna: 1.578586340590516
+
+--- Sel 31 ----------------------------------------
+
+Nilai epsilon squared sebesar 0,071 menunjukkan bahwa jenis destinasi memiliki kontribusi terhadap variasi peringkat rating. Besar efek tersebut dapat dikategorikan sedang menurut pedoman interpretasi yang umum digunakan untuk uji Kruskal-Wallis.
+
+Artinya, perbedaan rating antarjenis destinasi tidak hanya signifikan secara statistik, tetapi juga memiliki besaran efek yang perlu diperhatikan. Namun, angka 0,071 jangan diartikan bahwa 7,1% variasi rating dijelaskan secara kausal oleh jenis destinasi.
+
+Sebanyak 31,7% pengguna memiliki lebih dari satu transaksi. Ini berarti sebagian observasi berasal dari pengguna yang sama.
+
+Hal ini penting karena uji Kruskal-Wallis mengasumsikan setiap observasi bersifat independen. Transaksi dari pengguna yang sama berpotensi saling berkorelasi sehingga hasil pengujian sebelumnya sebaiknya belum dijadikan kesimpulan inferensial final.
+
+Hasil pengujian awal Kruskal-Wallis menghasilkan nilai statistik H sebesar 3772,195 dengan P-value kurang dari 0,05, sehingga menunjukkan adanya perbedaan distribusi rating antarjenis destinasi wisata. Nilai epsilon squared sebesar 0,071 menunjukkan ukuran efek pada kategori sedang. Meskipun demikian, pemeriksaan struktur data menemukan 10.618 pengguna melakukan transaksi lebih dari satu kali. Kondisi tersebut perlu diperhatikan karena pengujian Kruskal-Wallis mengasumsikan independensi antarobservasi. Oleh karena itu, diperlukan pendekatan analisis lanjutan yang mempertimbangkan kemungkinan ketergantungan antartransaksi dari pengguna yang sama.
+
+====================================================================================================
+E. Penanganan Transaksi Berulang dan Peringkat Kategori
+====================================================================================================
+
+--- Sel 32 ----------------------------------------
+
+[KODE]
+# Menghitung jumlah jenis destinasi yang dikunjungi setiap pengguna
+
+user_activity = (
+    analysis_data.groupby('UserId')
+    .agg(
+        Total_Transaksi=('Rating', 'count'),
+        Jumlah_Jenis_Destinasi=('AttractionType', 'nunique')
+    )
+)
+
+print("Pengguna dengan transaksi berulang:",
+      (user_activity['Total_Transaksi'] > 1).sum())
+
+print("Pengguna yang mengunjungi lebih dari satu jenis destinasi:",
+      (user_activity['Jumlah_Jenis_Destinasi'] > 1).sum())
+
+print("\nDistribusi jumlah jenis destinasi per pengguna:")
+display(user_activity['Jumlah_Jenis_Destinasi'].value_counts().sort_index())
+
+[KELUARAN]
+Pengguna dengan transaksi berulang: 10618
+Pengguna yang mengunjungi lebih dari satu jenis destinasi: 7459
+
+Distribusi jumlah jenis destinasi per pengguna:
+
+[TABEL]
+Jumlah_Jenis_Destinasi | Jumlah (count)
+-----------------------+---------------
+1                      | 26071
+2                      | 5390
+3                      | 1486
+4                      | 442
+5                      | 109
+6                      | 30
+7                      | 2
+
+--- Sel 33 ----------------------------------------
+
+Dari 33.530 pengguna:
+
+- Sekitar 77,76% hanya tercatat pada satu jenis destinasi.
+- Sekitar 22,24% tercatat pada lebih dari satu jenis destinasi.
+- Terdapat pengguna yang tercatat pada hingga tujuh jenis destinasi berbeda.
+
+Oleh karena itu, analisis dilakukan dengan mengambil satu transaksi secara acak dari setiap pengguna, kemudian menguji perbedaan rating menggunakan uji Kruskal-Wallis.
+
+Dengan cara ini, setiap pengguna hanya menyumbangkan satu observasi sehingga tidak ada pengguna yang dihitung berulang dalam pengujian.
+
+Kekurangannya, analisis tidak lagi menggunakan seluruh transaksi, dan hasilnya merepresentasikan rating dari satu transaksi terpilih per pengguna.
+
+[CATATAN PENERJEMAH] Perhitungan dari keluaran sel 32 menghasilkan 26.071/33.530 ≈ 77,75% dan 7.459/33.530 ≈ 22,25%; narasi asli menuliskan 77,76% dan 22,24%.
+
+--- Sel 34 ----------------------------------------
+
+[KODE]
+# Mengambil satu transaksi secara acak dari setiap pengguna
+user_level_data = (
+    analysis_data
+    .groupby('UserId', group_keys=False)
+    .sample(n=1, random_state=42)
+    .reset_index(drop=True)
+)
+
+print("Jumlah observasi:", len(user_level_data))
+print("Jumlah pengguna unik:", user_level_data['UserId'].nunique())
+print("Jumlah jenis destinasi:",
+      user_level_data['AttractionType'].nunique())
+
+display(user_level_data.head())
+
+
+
+from scipy.stats import kruskal
+
+rating_groups_user = [
+    group['Rating'].values
+    for name, group in user_level_data.groupby('AttractionType')
+]
+
+H_user, p_user = kruskal(*rating_groups_user)
+
+print("HASIL KRUSKAL-WALLIS (SATU TRANSAKSI PER PENGGUNA)")
+print("H-statistic:", H_user)
+print("P-value:", p_user)
+
+if p_user < 0.05:
+    print("Keputusan: Tolak H0")
+    print("Terdapat perbedaan distribusi rating yang signifikan.")
+else:
+    print("Keputusan: Gagal Tolak H0")
+    print("Tidak terdapat bukti perbedaan distribusi rating yang signifikan.")
+
+
+
+n_user = len(user_level_data)
+k_user = user_level_data['AttractionType'].nunique()
+
+epsilon_user = (H_user - k_user + 1) / (n_user - k_user)
+
+print("Epsilon Squared:", epsilon_user)
+
+[KELUARAN]
+Jumlah observasi: 33530
+Jumlah pengguna unik: 33530
+Jumlah jenis destinasi: 17
+
+[TABEL]
+(kolom bagian 1 dari 2)
+(indeks) | UserId | Rating | AttractionType                 | VisitMode | Country
+---------+--------+--------+--------------------------------+-----------+-------------
+0        | 14     | 4      | Nature & Wildlife Areas        | Friends   | Portugal
+1        | 16     | 4      | Nature & Wildlife Areas        | Friends   | Indonesia
+2        | 20     | 4      | Water Parks                    | Family    | Australia
+3        | 23     | 5      | Points of Interest & Landmarks | Friends   | South Africa
+4        | 25     | 5      | National Parks                 | Friends   | Indonesia
+
+(kolom bagian 2 dari 2)
+(indeks) | Contenent
+---------+--------------------
+0        | Europe
+1        | Asia
+2        | Australia & Oceania
+3        | Africa
+4        | Asia
+
+[KELUARAN]
+HASIL KRUSKAL-WALLIS (SATU TRANSAKSI PER PENGGUNA)
+H-statistic: 2478.3794022475954
+P-value: 0.0
+Keputusan: Tolak H0
+Terdapat perbedaan distribusi rating yang signifikan.
+Epsilon Squared: 0.07347534993129816
+
+--- Sel 35 ----------------------------------------
+
+Untuk menguji perbedaan penilaian wisatawan berdasarkan jenis destinasi, dilakukan pengujian Kruskal-Wallis terhadap 33.530 observasi yang masing-masing mewakili satu pengguna. Penyesuaian ini dilakukan untuk menghindari penghitungan berulang dari pengguna yang sama. Hasil pengujian menghasilkan nilai statistik H sebesar 2.478,379 dengan P-value kurang dari 0,05 sehingga H₀ ditolak. Dengan demikian, terdapat perbedaan distribusi rating yang signifikan pada berbagai jenis destinasi wisata. Nilai epsilon squared sebesar 0,0735 menunjukkan ukuran efek sedang. Hasil ini konsisten dengan pengujian awal yang menggunakan seluruh transaksi, sehingga memberikan indikasi bahwa perbedaan rating antarjenis destinasi tetap terlihat setelah transaksi berulang dikendalikan melalui pemilihan satu transaksi per pengguna.
+
+--- Sel 36 ----------------------------------------
+
+[KODE]
+!pip install scikit-posthocs -q
+
+import scikit_posthocs as sp
+
+posthoc_user = sp.posthoc_dunn(
+    user_level_data,
+    val_col='Rating',
+    group_col='AttractionType',
+    p_adjust='bonferroni'
+)
+
+display(posthoc_user.round(5))
+
+[TABEL]
+(kolom bagian 1 dari 5)
+(indeks)                       | Ancient Ruins | Ballets | Beaches | Caverns & Caves
+-------------------------------+---------------+---------+---------+----------------
+Ancient Ruins                  | 1.00000       | 1.00000 | 0.09919 | 0.00470
+Ballets                        | 1.00000       | 1.00000 | 0.00000 | 1.00000
+Beaches                        | 0.09919       | 0.00000 | 1.00000 | 0.00000
+Caverns & Caves                | 0.00470       | 1.00000 | 0.00000 | 1.00000
+Flea & Street Markets          | 0.13407       | 0.00000 | 1.00000 | 0.00000
+Historic Sites                 | 0.00000       | 0.00000 | 0.00000 | 0.00000
+History Museums                | 0.00813       | 1.00000 | 0.00000 | 1.00000
+National Parks                 | 0.00001       | 1.00000 | 0.00000 | 1.00000
+Nature & Wildlife Areas        | 0.32933       | 1.00000 | 0.00000 | 0.43521
+Neighborhoods                  | 1.00000       | 1.00000 | 1.00000 | 1.00000
+Points of Interest & Landmarks | 1.00000       | 0.46696 | 0.00000 | 0.00068
+Religious Sites                | 1.00000       | 1.00000 | 0.00000 | 0.00915
+Spas                           | 1.00000       | 1.00000 | 0.49725 | 1.00000
+Speciality Museums             | 1.00000       | 1.00000 | 1.00000 | 1.00000
+Volcanos                       | 1.00000       | 1.00000 | 0.00000 | 0.02006
+Water Parks                    | 0.00000       | 0.00000 | 0.00000 | 1.00000
+Waterfalls                     | 0.08729       | 0.00000 | 1.00000 | 0.00000
+
+(kolom bagian 2 dari 5)
+(indeks)                       | Flea & Street Markets | Historic Sites | History Museums | National Parks
+-------------------------------+-----------------------+----------------+-----------------+---------------
+Ancient Ruins                  | 0.13407               | 0.00000        | 0.00813         | 0.00001
+Ballets                        | 0.00000               | 0.00000        | 1.00000         | 1.00000
+Beaches                        | 1.00000               | 0.00000        | 0.00000         | 0.00000
+Caverns & Caves                | 0.00000               | 0.00000        | 1.00000         | 1.00000
+Flea & Street Markets          | 1.00000               | 0.00016        | 0.00000         | 0.00000
+Historic Sites                 | 0.00016               | 1.00000        | 0.00000         | 0.00000
+History Museums                | 0.00000               | 0.00000        | 1.00000         | 1.00000
+National Parks                 | 0.00000               | 0.00000        | 1.00000         | 1.00000
+Nature & Wildlife Areas        | 0.00000               | 0.00000        | 1.00000         | 0.00041
+Neighborhoods                  | 1.00000               | 0.00217        | 1.00000         | 1.00000
+Points of Interest & Landmarks | 0.00001               | 0.00000        | 0.00000         | 0.00000
+Religious Sites                | 0.00000               | 0.00000        | 0.00103         | 0.00000
+Spas                           | 0.31559               | 0.00097        | 1.00000         | 1.00000
+Speciality Museums             | 1.00000               | 1.00000        | 1.00000         | 1.00000
+Volcanos                       | 0.00000               | 0.00000        | 0.01862         | 0.00000
+Water Parks                    | 0.00000               | 0.00000        | 0.00000         | 0.02303
+Waterfalls                     | 1.00000               | 0.00000        | 0.00000         | 0.00000
+
+(kolom bagian 3 dari 5)
+(indeks)                       | Nature & Wildlife Areas | Neighborhoods | Points of Interest & Landmarks
+-------------------------------+-------------------------+---------------+-------------------------------
+Ancient Ruins                  | 0.32933                 | 1.00000       | 1.00000
+Ballets                        | 1.00000                 | 1.00000       | 0.46696
+Beaches                        | 0.00000                 | 1.00000       | 0.00000
+Caverns & Caves                | 0.43521                 | 1.00000       | 0.00068
+Flea & Street Markets          | 0.00000                 | 1.00000       | 0.00001
+Historic Sites                 | 0.00000                 | 0.00217       | 0.00000
+History Museums                | 1.00000                 | 1.00000       | 0.00000
+National Parks                 | 0.00041                 | 1.00000       | 0.00000
+Nature & Wildlife Areas        | 1.00000                 | 1.00000       | 0.00000
+Neighborhoods                  | 1.00000                 | 1.00000       | 1.00000
+Points of Interest & Landmarks | 0.00000                 | 1.00000       | 1.00000
+Religious Sites                | 0.00001                 | 1.00000       | 1.00000
+Spas                           | 1.00000                 | 1.00000       | 1.00000
+Speciality Museums             | 1.00000                 | 1.00000       | 1.00000
+Volcanos                       | 0.64909                 | 1.00000       | 1.00000
+Water Parks                    | 0.00000                 | 1.00000       | 0.00000
+Waterfalls                     | 0.00000                 | 1.00000       | 0.00000
+
+(kolom bagian 4 dari 5)
+(indeks)                       | Religious Sites | Spas    | Speciality Museums | Volcanos | Water Parks
+-------------------------------+-----------------+---------+--------------------+----------+------------
+Ancient Ruins                  | 1.00000         | 1.00000 | 1.0000             | 1.00000  | 0.00000
+Ballets                        | 1.00000         | 1.00000 | 1.0000             | 1.00000  | 0.00000
+Beaches                        | 0.00000         | 0.49725 | 1.0000             | 0.00000  | 0.00000
+Caverns & Caves                | 0.00915         | 1.00000 | 1.0000             | 0.02006  | 1.00000
+Flea & Street Markets          | 0.00000         | 0.31559 | 1.0000             | 0.00000  | 0.00000
+Historic Sites                 | 0.00000         | 0.00097 | 1.0000             | 0.00000  | 0.00000
+History Museums                | 0.00103         | 1.00000 | 1.0000             | 0.01862  | 0.00000
+National Parks                 | 0.00000         | 1.00000 | 1.0000             | 0.00000  | 0.02303
+Nature & Wildlife Areas        | 0.00001         | 1.00000 | 1.0000             | 0.64909  | 0.00000
+Neighborhoods                  | 1.00000         | 1.00000 | 1.0000             | 1.00000  | 1.00000
+Points of Interest & Landmarks | 1.00000         | 1.00000 | 1.0000             | 1.00000  | 0.00000
+Religious Sites                | 1.00000         | 1.00000 | 1.0000             | 1.00000  | 0.00000
+Spas                           | 1.00000         | 1.00000 | 1.0000             | 1.00000  | 1.00000
+Speciality Museums             | 1.00000         | 1.00000 | 1.0000             | 1.00000  | 0.15890
+Volcanos                       | 1.00000         | 1.00000 | 1.0000             | 1.00000  | 0.00000
+Water Parks                    | 0.00000         | 1.00000 | 0.1589             | 0.00000  | 1.00000
+Waterfalls                     | 0.00000         | 0.39231 | 1.0000             | 0.00000  | 0.00000
+
+(kolom bagian 5 dari 5)
+(indeks)                       | Waterfalls
+-------------------------------+-----------
+Ancient Ruins                  | 0.08729
+Ballets                        | 0.00000
+Beaches                        | 1.00000
+Caverns & Caves                | 0.00000
+Flea & Street Markets          | 1.00000
+Historic Sites                 | 0.00000
+History Museums                | 0.00000
+National Parks                 | 0.00000
+Nature & Wildlife Areas        | 0.00000
+Neighborhoods                  | 1.00000
+Points of Interest & Landmarks | 0.00000
+Religious Sites                | 0.00000
+Spas                           | 0.39231
+Speciality Museums             | 1.00000
+Volcanos                       | 0.00000
+Water Parks                    | 0.00000
+Waterfalls                     | 1.00000
+
+--- Sel 37 ----------------------------------------
+
+[KODE]
+import pandas as pd
+
+pairs = []
+
+for i in range(len(posthoc_user.index)):
+    for j in range(i + 1, len(posthoc_user.columns)):
+        p = posthoc_user.iloc[i, j]
+
+        pairs.append({
+            'AttractionType_1': posthoc_user.index[i],
+            'AttractionType_2': posthoc_user.columns[j],
+            'P_value': p
+        })
+
+posthoc_results = pd.DataFrame(pairs)
+
+significant_pairs = (
+    posthoc_results[
+        posthoc_results['P_value'] < 0.05
+    ]
+    .sort_values('P_value')
+)
+
+print("Jumlah pasangan yang diuji:", len(posthoc_results))
+print("Jumlah pasangan berbeda signifikan:",
+      len(significant_pairs))
+
+display(significant_pairs)
+
+[KELUARAN]
+Jumlah pasangan yang diuji: 136
+Jumlah pasangan berbeda signifikan: 65
+
+[TABEL]
+(indeks) | AttractionType_1               | AttractionType_2 | P_value
+---------+--------------------------------+------------------+--------------
+43       | Beaches                        | Water Parks      | 0.000000e+00
+119      | Points of Interest & Landmarks | Water Parks      | 7.529980e-165
+135      | Water Parks                    | Waterfalls       | 4.308327e-153
+124      | Religious Sites                | Water Parks      | 8.937268e-145
+106      | Nature & Wildlife Areas        | Water Parks      | 9.174472e-133
+...      | ...                            | ...              | ...
+5        | Ancient Ruins                  | History Museums  | 8.127456e-03
+52       | Caverns & Caves                | Religious Sites  | 9.150838e-03
+88       | History Museums                | Volcanos         | 1.862417e-02
+55       | Caverns & Caves                | Volcanos         | 2.005664e-02
+98       | National Parks                 | Water Parks      | 2.302577e-02
+
+--- Sel 38 ----------------------------------------
+
+[KODE]
+# Menghitung mean rank berdasarkan seluruh rating
+user_level_data['Rating_Rank'] = (
+    user_level_data['Rating'].rank(method='average')
+)
+
+rank_summary = (
+    user_level_data
+    .groupby('AttractionType')
+    .agg(
+        Jumlah=('Rating', 'count'),
+        Mean_Rating=('Rating', 'mean'),
+        Median_Rating=('Rating', 'median'),
+        Mean_Rank=('Rating_Rank', 'mean')
+    )
+    .sort_values('Mean_Rank', ascending=False)
+)
+
+display(rank_summary.round(4))
+
+[TABEL]
+AttractionType                 | Jumlah | Mean_Rating | Median_Rating | Mean_Rank
+-------------------------------+--------+-------------+---------------+-----------
+Water Parks                    | 4543   | 4.6465      | 5.0           | 21559.4142
+Caverns & Caves                | 113    | 4.5044      | 5.0           | 20018.3673
+Spas                           | 21     | 4.4762      | 5.0           | 19830.8333
+National Parks                 | 371    | 4.4232      | 5.0           | 19734.1927
+History Museums                | 450    | 4.3667      | 5.0           | 18598.9778
+Neighborhoods                  | 28     | 4.3571      | 5.0           | 18379.1071
+Ballets                        | 206    | 4.2913      | 5.0           | 17983.1748
+Nature & Wildlife Areas        | 8924   | 4.2675      | 4.0           | 17510.1725
+Volcanos                       | 862    | 4.1671      | 4.0           | 16605.5046
+Religious Sites                | 4234   | 4.1743      | 4.0           | 16603.6998
+Points of Interest & Landmarks | 3759   | 4.1067      | 4.0           | 16101.3005
+Ancient Ruins                  | 300    | 4.0667      | 4.0           | 15910.0467
+Speciality Museums             | 20     | 3.9000      | 4.0           | 15020.3000
+Beaches                        | 7548   | 3.8480      | 4.0           | 14122.4536
+Waterfalls                     | 1249   | 3.8911      | 4.0           | 13937.5312
+Flea & Street Markets          | 475    | 3.8568      | 4.0           | 13726.2916
+Historic Sites                 | 427    | 3.4824      | 4.0           | 10812.5445
+
+--- Sel 39 ----------------------------------------
+
+[KODE]
+# Mengambil mean rank masing-masing kategori
+rank_dict = rank_summary['Mean_Rank'].to_dict()
+
+significant_pairs['Mean_Rank_1'] = (
+    significant_pairs['AttractionType_1'].map(rank_dict)
+)
+
+significant_pairs['Mean_Rank_2'] = (
+    significant_pairs['AttractionType_2'].map(rank_dict)
+)
+
+significant_pairs['Rating_Relatif_Lebih_Tinggi'] = (
+    significant_pairs.apply(
+        lambda row: (
+            row['AttractionType_1']
+            if row['Mean_Rank_1'] > row['Mean_Rank_2']
+            else row['AttractionType_2']
+        ),
+        axis=1
+    )
+)
+
+display(significant_pairs.round(5))
+
+[TABEL]
+(kolom bagian 1 dari 2)
+(indeks) | AttractionType_1               | AttractionType_2 | P_value | Mean_Rank_1 | Mean_Rank_2
+---------+--------------------------------+------------------+---------+-------------+------------
+43       | Beaches                        | Water Parks      | 0.00000 | 14122.45363 | 21559.41415
+119      | Points of Interest & Landmarks | Water Parks      | 0.00000 | 16101.30048 | 21559.41415
+135      | Water Parks                    | Waterfalls       | 0.00000 | 21559.41415 | 13937.53122
+124      | Religious Sites                | Water Parks      | 0.00000 | 16603.69981 | 21559.41415
+106      | Nature & Wildlife Areas        | Water Parks      | 0.00000 | 17510.17246 | 21559.41415
+...      | ...                            | ...              | ...     | ...         | ...
+5        | Ancient Ruins                  | History Museums  | 0.00813 | 15910.04667 | 18598.97778
+52       | Caverns & Caves                | Religious Sites  | 0.00915 | 20018.36726 | 16603.69981
+88       | History Museums                | Volcanos         | 0.01862 | 18598.97778 | 16605.50464
+55       | Caverns & Caves                | Volcanos         | 0.02006 | 20018.36726 | 16605.50464
+98       | National Parks                 | Water Parks      | 0.02303 | 19734.19272 | 21559.41415
+
+(kolom bagian 2 dari 2)
+(indeks) | Rating_Relatif_Lebih_Tinggi
+---------+----------------------------
+43       | Water Parks
+119      | Water Parks
+135      | Water Parks
+124      | Water Parks
+106      | Water Parks
+...      | ...
+5        | History Museums
+52       | Caverns & Caves
+88       | History Museums
+55       | Caverns & Caves
+98       | Water Parks
+
+--- Sel 40 ----------------------------------------
+
+Berdasarkan keseluruhan hasil sementara, kita dapat menyusun temuan berikut:
+
+1. Perbedaan rating antarjenis destinasi: uji Kruskal-Wallis menghasilkan H = 2.478,379 dan P-value kurang dari 0,05.
+2. Ukuran efek: epsilon squared sebesar 0,0735 menunjukkan efek sedang berdasarkan pedoman yang digunakan.
+3. Perbedaan pasangan destinasi: Dunn’s Test menemukan 65 dari 136 pasangan berbeda signifikan.
+4. Kategori dengan kecenderungan rating tinggi: Water Parks memiliki mean rank tertinggi dan rata-rata rating deskriptif sebesar 4,65.
+
+--- Sel 41 ----------------------------------------
+
+Hasil uji lanjut Dunn dengan koreksi Bonferroni menunjukkan bahwa dari 136 pasangan jenis destinasi wisata yang dibandingkan, terdapat 65 pasangan atau sekitar 47,8% yang memiliki perbedaan distribusi rating signifikan pada taraf signifikansi 5%. Beberapa perbedaan paling menonjol melibatkan kategori Water Parks, yang juga memiliki rata-rata rating tertinggi pada analisis deskriptif. Hasil ini memperkuat temuan pengujian Kruskal-Wallis bahwa penilaian wisatawan bervariasi berdasarkan jenis destinasi. Selanjutnya, perbandingan mean rank digunakan untuk mengidentifikasi arah kecenderungan perbedaan rating antarjenis destinasi.
+
+--- Sel 42 ----------------------------------------
+
+[KODE]
+# Mengurutkan seluruh kategori berdasarkan mean rank
+final_rank = rank_summary.sort_values(
+    'Mean_Rank', ascending=False
+).reset_index()
+
+final_rank['Peringkat'] = range(1, len(final_rank) + 1)
+
+final_rank = final_rank[
+    [
+        'Peringkat',
+        'AttractionType',
+        'Jumlah',
+        'Mean_Rating',
+        'Median_Rating',
+        'Mean_Rank'
+    ]
+]
+
+display(final_rank.round(3))
+
+[TABEL]
+(indeks) | Peringkat | AttractionType                 | Jumlah | Mean_Rating | Median_Rating | Mean_Rank
+---------+-----------+--------------------------------+--------+-------------+---------------+----------
+0        | 1         | Water Parks                    | 4543   | 4.646       | 5.0           | 21559.414
+1        | 2         | Caverns & Caves                | 113    | 4.504       | 5.0           | 20018.367
+2        | 3         | Spas                           | 21     | 4.476       | 5.0           | 19830.833
+3        | 4         | National Parks                 | 371    | 4.423       | 5.0           | 19734.193
+4        | 5         | History Museums                | 450    | 4.367       | 5.0           | 18598.978
+5        | 6         | Neighborhoods                  | 28     | 4.357       | 5.0           | 18379.107
+6        | 7         | Ballets                        | 206    | 4.291       | 5.0           | 17983.175
+7        | 8         | Nature & Wildlife Areas        | 8924   | 4.267       | 4.0           | 17510.172
+8        | 9         | Volcanos                       | 862    | 4.167       | 4.0           | 16605.505
+9        | 10        | Religious Sites                | 4234   | 4.174       | 4.0           | 16603.700
+10       | 11        | Points of Interest & Landmarks | 3759   | 4.107       | 4.0           | 16101.300
+11       | 12        | Ancient Ruins                  | 300    | 4.067       | 4.0           | 15910.047
+12       | 13        | Speciality Museums             | 20     | 3.900       | 4.0           | 15020.300
+13       | 14        | Beaches                        | 7548   | 3.848       | 4.0           | 14122.454
+14       | 15        | Waterfalls                     | 1249   | 3.891       | 4.0           | 13937.531
+15       | 16        | Flea & Street Markets          | 475    | 3.857       | 4.0           | 13726.292
+16       | 17        | Historic Sites                 | 427    | 3.482       | 4.0           | 10812.544
+
+--- Sel 43 ----------------------------------------
+
+[KODE]
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+plt.figure(figsize=(11, 7))
+
+sns.barplot(
+    data=final_rank,
+    x='Mean_Rank',
+    y='AttractionType'
+)
+
+plt.title('Mean Rank Rating Berdasarkan Jenis Destinasi')
+plt.xlabel('Mean Rank Rating')
+plt.ylabel('Jenis Destinasi')
+plt.tight_layout()
+plt.show()
+
+[GAMBAR] Mean Rank Rating Berdasarkan Jenis Destinasi. Water Parks tertinggi, Historic Sites terendah.
+
+--- Sel 44 ----------------------------------------
+
+Berdasarkan hasil analisis mean rank, Water Parks menempati posisi tertinggi dengan nilai sekitar 21.500, diikuti oleh Caverns & Caves dan Spas. Sebaliknya, Historic Sites memiliki mean rank terendah, yaitu sekitar 10.800. Temuan ini menunjukkan adanya variasi kecenderungan penilaian wisatawan pada berbagai jenis destinasi. Hasil tersebut sejalan dengan statistik deskriptif yang menunjukkan bahwa Water Parks memiliki rata-rata rating tertinggi sebesar 4,65, sedangkan Historic Sites memiliki rata-rata rating terendah sebesar 3,54. Dengan demikian, kategori Water Parks dan Historic Sites menjadi dua kategori yang menarik untuk diperhatikan dalam evaluasi penilaian destinasi wisata.
+
+[CATATAN PENERJEMAH] Mean rank berasal dari sampel satu transaksi per pengguna, sedangkan rata-rata 3,54 untuk Historic Sites berasal dari seluruh transaksi (pada sampel per pengguna nilainya 3,482).
+
+--- Sel 45 ----------------------------------------
+
+[KODE]
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+# Menghitung statistik setiap jenis destinasi
+destination_summary = (
+    user_level_data
+    .groupby('AttractionType')
+    .agg(
+        Jumlah_Transaksi=('Rating', 'count'),
+        Mean_Rating=('Rating', 'mean'),
+        Median_Rating=('Rating', 'median')
+    )
+    .sort_values('Mean_Rating', ascending=False)
+    .reset_index()
+)
+
+display(destination_summary.round(3))
+
+[TABEL]
+(indeks) | AttractionType                 | Jumlah_Transaksi | Mean_Rating | Median_Rating
+---------+--------------------------------+------------------+-------------+--------------
+0        | Water Parks                    | 4543             | 4.646       | 5.0
+1        | Caverns & Caves                | 113              | 4.504       | 5.0
+2        | Spas                           | 21               | 4.476       | 5.0
+3        | National Parks                 | 371              | 4.423       | 5.0
+4        | History Museums                | 450              | 4.367       | 5.0
+5        | Neighborhoods                  | 28               | 4.357       | 5.0
+6        | Ballets                        | 206              | 4.291       | 5.0
+7        | Nature & Wildlife Areas        | 8924             | 4.267       | 4.0
+8        | Religious Sites                | 4234             | 4.174       | 4.0
+9        | Volcanos                       | 862              | 4.167       | 4.0
+10       | Points of Interest & Landmarks | 3759             | 4.107       | 4.0
+11       | Ancient Ruins                  | 300              | 4.067       | 4.0
+12       | Speciality Museums             | 20               | 3.900       | 4.0
+13       | Waterfalls                     | 1249             | 3.891       | 4.0
+14       | Flea & Street Markets          | 475              | 3.857       | 4.0
+15       | Beaches                        | 7548             | 3.848       | 4.0
+16       | Historic Sites                 | 427              | 3.482       | 4.0
+
+--- Sel 46 ----------------------------------------
+
+[KODE]
+# Mengurutkan kategori berdasarkan rata-rata rating
+plot_data = destination_summary.sort_values(
+    'Mean_Rating', ascending=True
+)
+
+fig, axes = plt.subplots(1, 2, figsize=(17, 8))
+
+# Grafik 1: Rata-rata rating
+sns.barplot(
+    data=plot_data,
+    x='Mean_Rating',
+    y='AttractionType',
+    ax=axes[0]
+)
+
+axes[0].set_title(
+    'Rata-rata Rating Berdasarkan Jenis Destinasi',
+    fontsize=13,
+    fontweight='bold'
+)
+axes[0].set_xlabel('Rata-rata Rating')
+axes[0].set_ylabel('Jenis Destinasi')
+axes[0].set_xlim(0, 5)
+
+# Grafik 2: Jumlah transaksi
+sns.barplot(
+    data=plot_data,
+    x='Jumlah_Transaksi',
+    y='AttractionType',
+    ax=axes[1]
+)
+
+axes[1].set_title(
+    'Jumlah Transaksi Berdasarkan Jenis Destinasi',
+    fontsize=13,
+    fontweight='bold'
+)
+axes[1].set_xlabel('Jumlah Transaksi')
+axes[1].set_ylabel('')
+axes[1].ticklabel_format(
+    style='plain', axis='x'
+)
+
+plt.tight_layout()
+plt.show()
+
+[GAMBAR] Kiri: Rata-rata Rating Berdasarkan Jenis Destinasi. Kanan: Jumlah Transaksi Berdasarkan Jenis Destinasi (sampel satu transaksi per pengguna).
+
+--- Sel 47 ----------------------------------------
+
+[KODE]
+# Lima kategori dengan jumlah transaksi terbanyak
+print("5 KATEGORI DENGAN TRANSAKSI TERBANYAK")
+display(
+    destination_summary
+    .nlargest(5, 'Jumlah_Transaksi')
+    .round(3)
+)
+
+# Lima kategori dengan jumlah transaksi tersedikit
+print("5 KATEGORI DENGAN TRANSAKSI TERSEDIKIT")
+display(
+    destination_summary
+    .nsmallest(5, 'Jumlah_Transaksi')
+    .round(3)
+)
+
+[KELUARAN]
+5 KATEGORI DENGAN TRANSAKSI TERBANYAK
+
+[TABEL]
+(indeks) | AttractionType                 | Jumlah_Transaksi | Mean_Rating | Median_Rating
+---------+--------------------------------+------------------+-------------+--------------
+7        | Nature & Wildlife Areas        | 8924             | 4.267       | 4.0
+15       | Beaches                        | 7548             | 3.848       | 4.0
+0        | Water Parks                    | 4543             | 4.646       | 5.0
+8        | Religious Sites                | 4234             | 4.174       | 4.0
+10       | Points of Interest & Landmarks | 3759             | 4.107       | 4.0
+
+[KELUARAN]
+5 KATEGORI DENGAN TRANSAKSI TERSEDIKIT
+
+[TABEL]
+(indeks) | AttractionType     | Jumlah_Transaksi | Mean_Rating | Median_Rating
+---------+--------------------+------------------+-------------+--------------
+12       | Speciality Museums | 20               | 3.900       | 4.0
+2        | Spas               | 21               | 4.476       | 5.0
+5        | Neighborhoods      | 28               | 4.357       | 5.0
+1        | Caverns & Caves    | 113              | 4.504       | 5.0
+6        | Ballets            | 206              | 4.291       | 5.0
+
+--- Sel 48 ----------------------------------------
+
+Hasil analisis menunjukkan bahwa Nature & Wildlife Areas merupakan jenis destinasi dengan jumlah transaksi terbanyak, yaitu 8.924 transaksi, diikuti oleh Beaches sebanyak 7.548 transaksi. Meskipun demikian, jumlah transaksi yang tinggi tidak selalu diikuti oleh rata-rata rating yang tinggi. Beaches memiliki rata-rata rating sebesar 3,848, sedangkan Water Parks menunjukkan rata-rata rating tertinggi di antara lima kategori dengan transaksi terbanyak, yaitu 4,646. Di sisi lain, beberapa kategori dengan jumlah transaksi relatif sedikit, seperti Spas dan Caverns & Caves, juga memiliki rata-rata rating yang tinggi. Namun, hasil tersebut perlu diinterpretasikan secara hati-hati karena jumlah pengamatannya terbatas. Temuan ini menunjukkan adanya perbedaan karakteristik antara popularitas destinasi berdasarkan jumlah transaksi dan penilaian pengunjung berdasarkan rating.
+
+[CATATAN PENERJEMAH] Angka 8.924 dan 7.548 adalah jumlah pada sampel satu transaksi per pengguna (33.530 observasi). Pada seluruh 52.930 transaksi, jumlahnya 13.251 (Nature & Wildlife Areas) dan 10.917 (Beaches).
+
+====================================================================================================
+F. Uji Kestabilan, Uji Lanjut Dunn, dan Kesimpulan
+====================================================================================================
+
+--- Sel 49 ----------------------------------------
+
+Pengujian Beberapa Random Seed
+
+Uji kestabilan (sensitivity analysis) dilakukan untuk memastikan apakah hasil uji Kruskal-Wallis tetap konsisten ketika pemilihan satu transaksi per pengguna dilakukan dengan random seed yang berbeda.
+
+Sebelumnya, hasil dengan random_state=42 adalah:
+
+- Jumlah observasi: 33.530
+- H-statistic: 2478,3794
+- P-value: < 0,001
+- Epsilon squared: 0,0735
+- Keputusan: Tolak H₀.
+
+--- Sel 50 ----------------------------------------
+
+[KODE]
+import pandas as pd
+import numpy as np
+from scipy.stats import kruskal
+
+# Daftar random seed
+seeds = [42, 123, 2026, 7, 21, 50, 100, 200, 500, 1000]
+
+sensitivity_results = []
+
+for seed in seeds:
+
+    # Mengambil satu transaksi secara acak dari setiap pengguna
+    sample_data = (
+        analysis_data
+        .groupby('UserId', group_keys=False)
+        .sample(n=1, random_state=seed)
+        .reset_index(drop=True)
+    )
+
+    # Membentuk kelompok rating berdasarkan jenis atraksi
+    groups = [
+        group['Rating'].values
+        for _, group in sample_data.groupby('AttractionType')
+    ]
+
+    # Uji Kruskal-Wallis
+    h_stat, p_value = kruskal(*groups)
+
+    # Menghitung epsilon squared
+    n = len(sample_data)
+    k = len(groups)
+    epsilon_squared = (h_stat - k + 1) / (n - k)
+
+    sensitivity_results.append({
+        'Random_Seed': seed,
+        'Jumlah_Observasi': n,
+        'H_Statistic': h_stat,
+        'P_Value': p_value,
+        'Epsilon_Squared': epsilon_squared,
+        'Keputusan': 'Tolak H0' if p_value < 0.05 else 'Gagal Tolak H0'
+    })
+
+sensitivity_df = pd.DataFrame(sensitivity_results)
+
+display(sensitivity_df.round(6))
+
+[TABEL]
+(indeks) | Random_Seed | Jumlah_Observasi | H_Statistic | P_Value | Epsilon_Squared | Keputusan
+---------+-------------+------------------+-------------+---------+-----------------+----------
+0        | 42          | 33530            | 2478.379402 | 0.0     | 0.073475        | Tolak H0
+1        | 123         | 33530            | 2487.394849 | 0.0     | 0.073744        | Tolak H0
+2        | 2026        | 33530            | 2499.656279 | 0.0     | 0.074110        | Tolak H0
+3        | 7           | 33530            | 2520.028317 | 0.0     | 0.074718        | Tolak H0
+4        | 21          | 33530            | 2506.821834 | 0.0     | 0.074324        | Tolak H0
+5        | 50          | 33530            | 2473.747513 | 0.0     | 0.073337        | Tolak H0
+6        | 100         | 33530            | 2541.317141 | 0.0     | 0.075353        | Tolak H0
+7        | 200         | 33530            | 2517.503516 | 0.0     | 0.074643        | Tolak H0
+8        | 500         | 33530            | 2499.020519 | 0.0     | 0.074091        | Tolak H0
+9        | 1000        | 33530            | 2578.474293 | 0.0     | 0.076462        | Tolak H0
+
+--- Sel 51 ----------------------------------------
+
+[KODE]
+print("RINGKASAN UJI KESTABILAN")
+
+print(
+    "Jumlah pengujian:",
+    len(sensitivity_df)
+)
+
+print(
+    "Jumlah hasil Tolak H0:",
+    (sensitivity_df['Keputusan'] == 'Tolak H0').sum()
+)
+
+print(
+    "Rentang H-statistic:",
+    round(sensitivity_df['H_Statistic'].min(), 3),
+    "-",
+    round(sensitivity_df['H_Statistic'].max(), 3)
+)
+
+print(
+    "Rentang Epsilon Squared:",
+    round(sensitivity_df['Epsilon_Squared'].min(), 5),
+    "-",
+    round(sensitivity_df['Epsilon_Squared'].max(), 5)
+)
+
+if (sensitivity_df['Keputusan'] == 'Tolak H0').all():
+    print(
+        "\nKesimpulan: Seluruh pengujian menghasilkan "
+        "keputusan Tolak H0."
+    )
+else:
+    print(
+        "\nKesimpulan: Terdapat perbedaan keputusan "
+        "antar-pengujian."
+    )
+
+[KELUARAN]
+RINGKASAN UJI KESTABILAN
+Jumlah pengujian: 10
+Jumlah hasil Tolak H0: 10
+Rentang H-statistic: 2473.748 - 2578.474
+Rentang Epsilon Squared: 0.07334 - 0.07646
+
+Kesimpulan: Seluruh pengujian menghasilkan keputusan Tolak H0.
+
+--- Sel 52 ----------------------------------------
+
+Untuk memastikan konsistensi hasil analisis, dilakukan uji kestabilan melalui pemilihan satu transaksi secara acak dari setiap pengguna menggunakan 10 variasi random seed. Hasil pengujian menunjukkan bahwa seluruh variasi sampel menghasilkan keputusan Tolak H₀ pada uji Kruskal-Wallis. Nilai H-statistic berada pada rentang 2.473,748 hingga 2.578,474, sedangkan nilai epsilon squared berada pada rentang 0,07334 hingga 0,07646. Hasil tersebut menunjukkan bahwa kesimpulan mengenai adanya perbedaan distribusi rating berdasarkan jenis atraksi tetap konsisten meskipun pemilihan sampel acak diubah. Dengan demikian, hasil analisis utama dapat dikatakan relatif stabil terhadap variasi pemilihan sampel.
+
+Selanjutnya, dilakukan uji lanjut Dunn dengan koreksi Bonferroni untuk mengetahui pasangan jenis atraksi yang memiliki perbedaan rating signifikan sekaligus melihat kategori mana yang cenderung memperoleh rating lebih tinggi.
+
+--- Sel 53 ----------------------------------------
+
+[KODE]
+import numpy as np
+import pandas as pd
+
+# Mengambil pasangan unik dari matriks Dunn
+dunn_pairs = []
+
+categories = posthoc_user.index.tolist()
+
+for i in range(len(categories)):
+    for j in range(i + 1, len(categories)):
+
+        category_1 = categories[i]
+        category_2 = categories[j]
+
+        p_value = posthoc_user.loc[category_1, category_2]
+
+        dunn_pairs.append({
+            'Kategori_1': category_1,
+            'Kategori_2': category_2,
+            'P_Value_Adjusted': p_value
+        })
+
+dunn_results = pd.DataFrame(dunn_pairs)
+
+# Memilih pasangan signifikan
+significant_pairs = (
+    dunn_results[
+        dunn_results['P_Value_Adjusted'] < 0.05
+    ]
+    .copy()
+)
+
+print("Jumlah seluruh pasangan:", len(dunn_results))
+print("Jumlah pasangan signifikan:", len(significant_pairs))
+print(
+    "Persentase pasangan signifikan:",
+    round(len(significant_pairs) / len(dunn_results) * 100, 2),
+    "%"
+)
+
+
+# Mengambil mean rank setiap kategori
+mean_rank = (
+    user_level_data
+    .assign(
+        Rating_Rank=user_level_data['Rating'].rank(
+            method='average'
+        )
+    )
+    .groupby('AttractionType')['Rating_Rank']
+    .mean()
+)
+
+# Menambahkan mean rank ke hasil Dunn
+significant_pairs['Mean_Rank_1'] = (
+    significant_pairs['Kategori_1'].map(mean_rank)
+)
+
+significant_pairs['Mean_Rank_2'] = (
+    significant_pairs['Kategori_2'].map(mean_rank)
+)
+
+# Menentukan kategori dengan mean rank lebih tinggi
+significant_pairs['Kategori_Rating_Lebih_Tinggi'] = np.where(
+    significant_pairs['Mean_Rank_1'] >
+    significant_pairs['Mean_Rank_2'],
+    significant_pairs['Kategori_1'],
+    significant_pairs['Kategori_2']
+)
+
+significant_pairs['Selisih_Mean_Rank'] = abs(
+    significant_pairs['Mean_Rank_1'] -
+    significant_pairs['Mean_Rank_2']
+)
+
+# Mengurutkan berdasarkan p-value terkecil
+significant_pairs = significant_pairs.sort_values(
+    'P_Value_Adjusted'
+).reset_index(drop=True)
+
+display(
+    significant_pairs[
+        [
+            'Kategori_1',
+            'Kategori_2',
+            'P_Value_Adjusted',
+            'Kategori_Rating_Lebih_Tinggi',
+            'Selisih_Mean_Rank'
+        ]
+    ].round(6)
+)
+
+[KELUARAN]
+Jumlah seluruh pasangan: 136
+Jumlah pasangan signifikan: 65
+Persentase pasangan signifikan: 47.79 %
+
+[TABEL]
+(kolom bagian 1 dari 2)
+(indeks) | Kategori_1                     | Kategori_2      | P_Value_Adjusted
+---------+--------------------------------+-----------------+-----------------
+0        | Beaches                        | Water Parks     | 0.000000
+1        | Points of Interest & Landmarks | Water Parks     | 0.000000
+2        | Water Parks                    | Waterfalls      | 0.000000
+3        | Religious Sites                | Water Parks     | 0.000000
+4        | Nature & Wildlife Areas        | Water Parks     | 0.000000
+...      | ...                            | ...             | ...
+60       | Ancient Ruins                  | History Museums | 0.008127
+61       | Caverns & Caves                | Religious Sites | 0.009151
+62       | History Museums                | Volcanos        | 0.018624
+63       | Caverns & Caves                | Volcanos        | 0.020057
+64       | National Parks                 | Water Parks     | 0.023026
+
+(kolom bagian 2 dari 2)
+(indeks) | Kategori_Rating_Lebih_Tinggi | Selisih_Mean_Rank
+---------+------------------------------+------------------
+0        | Water Parks                  | 7436.960524
+1        | Water Parks                  | 5458.113675
+2        | Water Parks                  | 7621.882929
+3        | Water Parks                  | 4955.714343
+4        | Water Parks                  | 4049.241697
+...      | ...                          | ...
+60       | History Museums              | 2688.931111
+61       | Caverns & Caves              | 3414.667446
+62       | History Museums              | 1993.473137
+63       | Caverns & Caves              | 3412.862616
+64       | Water Parks                  | 1825.221431
+
+--- Sel 54 ----------------------------------------
+
+Berdasarkan hasil uji lanjut Dunn dengan koreksi Bonferroni, dari total 136 pasangan perbandingan diperoleh 65 pasangan kategori atraksi (47,79%) yang memiliki perbedaan distribusi rating signifikan. Hasil tersebut menunjukkan bahwa perbedaan rating tidak terjadi secara merata pada seluruh kategori atraksi. Salah satu temuan utama adalah Water Parks memiliki mean rank lebih tinggi dibandingkan beberapa kategori lainnya, seperti Beaches, Waterfalls, Religious Sites, Nature & Wildlife Areas, serta Points of Interest & Landmarks. Temuan ini sejalan dengan hasil statistik deskriptif yang menunjukkan bahwa Water Parks memiliki rata-rata rating sebesar 4,646. Dengan demikian, Water Parks menjadi salah satu kategori yang menunjukkan penilaian pengunjung relatif tinggi, baik berdasarkan statistik deskriptif maupun hasil pengujian perbandingan berpasangan.
+
+Sebelum menyelesaikan bagian uji Dunn, diambil pula 10 pasangan dengan selisih mean rank terbesar, bukan hanya 10 pasangan dengan p-value terkecil.
+
+Alasannya:
+
+- P-value terkecil menunjukkan bukti statistik paling kuat mengenai adanya perbedaan.
+- Selisih mean rank terbesar menunjukkan pasangan dengan jarak peringkat paling besar.
+- Keduanya menjawab pertanyaan yang berbeda.
+
+--- Sel 55 ----------------------------------------
+
+[KODE]
+# 10 pasangan dengan selisih mean rank terbesar
+top_10_difference = (
+    significant_pairs
+    .sort_values('Selisih_Mean_Rank', ascending=False)
+    .head(10)
+)
+
+display(
+    top_10_difference[
+        [
+            'Kategori_1',
+            'Kategori_2',
+            'P_Value_Adjusted',
+            'Kategori_Rating_Lebih_Tinggi',
+            'Selisih_Mean_Rank'
+        ]
+    ].round(6)
+)
+
+[TABEL]
+(kolom bagian 1 dari 2)
+(indeks) | Kategori_1            | Kategori_2      | P_Value_Adjusted | Kategori_Rating_Lebih_Tinggi
+---------+-----------------------+-----------------+------------------+-----------------------------
+6        | Historic Sites        | Water Parks     | 0.000000         | Water Parks
+22       | Caverns & Caves       | Historic Sites  | 0.000000         | Caverns & Caves
+56       | Historic Sites        | Spas            | 0.000973         | Spas
+11       | Historic Sites        | National Parks  | 0.000000         | National Parks
+7        | Flea & Street Markets | Water Parks     | 0.000000         | Water Parks
+13       | Historic Sites        | History Museums | 0.000000         | History Museums
+2        | Water Parks           | Waterfalls      | 0.000000         | Water Parks
+58       | Historic Sites        | Neighborhoods   | 0.002167         | Neighborhoods
+0        | Beaches               | Water Parks     | 0.000000         | Water Parks
+25       | Ballets               | Historic Sites  | 0.000000         | Ballets
+
+(kolom bagian 2 dari 2)
+(indeks) | Selisih_Mean_Rank
+---------+------------------
+6        | 10746.869657
+22       | 9205.822760
+56       | 9018.288837
+11       | 8921.648226
+7        | 7833.122575
+13       | 7786.433281
+2        | 7621.882929
+58       | 7566.562646
+0        | 7436.960524
+25       | 7170.630261
+
+--- Sel 56 ----------------------------------------
+
+Berdasarkan perbandingan selisih mean rank, Historic Sites menjadi kategori yang paling sering muncul dalam 10 pasangan dengan perbedaan peringkat terbesar, yaitu sebanyak tujuh pasangan. Pada seluruh pasangan tersebut, kategori pembanding memiliki mean rank lebih tinggi daripada Historic Sites. Selisih terbesar ditemukan pada pasangan Historic Sites dan Water Parks, yaitu sebesar 10.746,870, dengan Water Parks memiliki mean rank lebih tinggi. Selain itu, Water Parks juga menunjukkan mean rank lebih tinggi dibandingkan Flea & Street Markets, Waterfalls, dan Beaches. Temuan ini mengindikasikan adanya perbedaan kecenderungan penilaian pengunjung yang cukup menonjol antara beberapa jenis atraksi wisata.
+
+Kesimpulan
+
+Kesimpulan dan Rekomendasi
+
+Berdasarkan hasil analisis terhadap 52.930 transaksi wisata, diketahui bahwa Nature & Wildlife Areas merupakan jenis atraksi dengan jumlah transaksi terbanyak, yaitu 8.924 transaksi, diikuti oleh Beaches sebanyak 7.548 transaksi. Namun, tingginya jumlah transaksi tidak selalu diikuti oleh rata-rata rating yang tinggi. Water Parks menunjukkan rata-rata rating sebesar 4,646, sedangkan Beaches memiliki rata-rata rating sebesar 3,848. Sementara itu, Historic Sites memiliki rata-rata rating terendah secara keseluruhan, yaitu sekitar 3,539.
+
+Hasil pengujian Kruskal-Wallis menggunakan satu transaksi yang dipilih secara acak dari setiap pengguna menunjukkan adanya perbedaan distribusi rating yang signifikan berdasarkan jenis atraksi wisata (H = 2.478,379; p < 0,001). Nilai epsilon squared sebesar 0,0735 menunjukkan adanya besaran efek yang terukur. Hasil ini juga relatif konsisten pada 10 variasi pemilihan sampel acak. Uji lanjut Dunn dengan koreksi Bonferroni menemukan 65 pasangan kategori yang memiliki perbedaan signifikan dari 136 pasangan yang dibandingkan.
+
+Berdasarkan temuan tersebut, pengelola destinasi wisata disarankan untuk mempertahankan kualitas layanan pada kategori Water Parks yang menunjukkan jumlah transaksi dan rating relatif tinggi. Selain itu, evaluasi pengalaman pengunjung dapat diprioritaskan pada Beaches dan Historic Sites karena memiliki rata-rata rating yang relatif lebih rendah. Secara keseluruhan, hasil analisis dapat digunakan sebagai bahan pertimbangan dalam memahami pola kunjungan dan mengevaluasi kualitas pengalaman wisata berdasarkan jenis atraksi.
+
+[CATATAN PENERJEMAH] PENTING untuk diperiksa sebelum laporan dikumpulkan: kesimpulan menyebut “analisis terhadap 52.930 transaksi”, tetapi 8.924, 7.548, 4,646, dan 3,848 berasal dari sampel 33.530 observasi (satu per pengguna). Pada data penuh: Nature & Wildlife Areas 13.251 transaksi, Beaches 10.917 transaksi, rata-rata Water Parks 4,647 dan Beaches 3,846. Sebaliknya, 3,539 untuk Historic Sites berasal dari data penuh (sampel: 3,482). Terjemahan tetap mengikuti angka asli.
+
+====================================================================================================
+G. Ekspor Hasil dan Validasi Kualitas Data
+====================================================================================================
+
+--- Sel 57 ----------------------------------------
+
+[KODE]
+output_file = 'Hasil_Analisis_FPADS_2026.xlsx'
+
+with pd.ExcelWriter(output_file, engine='openpyxl') as writer:
+
+    # Dataset hasil penggabungan seluruh tabel
+    master.to_excel(
+        writer,
+        sheet_name='Master_Dataset',
+        index=False
+    )
+
+    # Dataset variabel penelitian
+    analysis_data.to_excel(
+        writer,
+        sheet_name='Data_Analisis',
+        index=False
+    )
+
+    # Sampel satu transaksi per pengguna
+    user_level_data.to_excel(
+        writer,
+        sheet_name='Data_Per_Pengguna',
+        index=False
+    )
+
+    # Statistik deskriptif
+    destination_summary.to_excel(
+        writer,
+        sheet_name='Deskriptif_Attraction',
+        index=False
+    )
+
+    # Hasil uji Dunn
+    significant_pairs.to_excel(
+        writer,
+        sheet_name='Dunn_Signifikan',
+        index=False
+    )
+
+    # Ringkasan mean rank
+    rank_summary.to_excel(
+        writer,
+        sheet_name='Mean_Rank'
+    )
+
+    # Hasil uji kestabilan
+    sensitivity_df.to_excel(
+        writer,
+        sheet_name='Uji_Kestabilan',
+        index=False
+    )
+
+    # Matriks lengkap Dunn
+    posthoc_user.to_excel(
+        writer,
+        sheet_name='Matriks_Dunn'
+    )
+
+print('File berhasil dibuat:', output_file)
+
+from google.colab import files
+files.download(output_file)
+
+[KELUARAN]
+File berhasil dibuat: Hasil_Analisis_FPADS_2026.xlsx
+
+[KELUARAN]
+[Unduhan berkas dipicu: Hasil_Analisis_FPADS_2026.xlsx, 9.034.990 byte]
+
+--- Sel 58 ----------------------------------------
+
+[KODE]
+# 1. Pemeriksaan missing value pada seluruh tabel
+
+missing_summary = []
+
+for table_name, df in data.items():
+    for column in df.columns:
+        missing_count = df[column].isna().sum()
+
+        if missing_count > 0:
+            missing_summary.append({
+                'Tabel': table_name,
+                'Kolom': column,
+                'Jumlah_Missing': missing_count,
+                'Persentase_Missing': round(
+                    missing_count / len(df) * 100, 4
+                )
+            })
+
+missing_df = pd.DataFrame(missing_summary)
+
+if len(missing_df) > 0:
+    display(missing_df)
+else:
+    print("Tidak ditemukan missing value.")
+
+[TABEL]
+(indeks) | Tabel       | Kolom    | Jumlah_Missing | Persentase_Missing
+---------+-------------+----------+----------------+-------------------
+0        | City_Cities | CityName | 1              | 0.0109
+1        | User_User   | CityId   | 4              | 0.0119
+
+--- Sel 59 ----------------------------------------
+
+[KODE]
+# 2. Melihat baris yang memiliki missing value
+
+for table_name, df in data.items():
+    missing_rows = df[df.isna().any(axis=1)]
+
+    if len(missing_rows) > 0:
+        print(f"\nTabel: {table_name}")
+        display(missing_rows)
+
+[KELUARAN]
+Tabel: City_Cities
+
+[TABEL]
+(indeks) | CityId | CityName | CountryId
+---------+--------+----------+----------
+6879     | 6879   | NaN      | 151
+
+[KELUARAN]
+Tabel: User_User
+
+[TABEL]
+(indeks) | UserId | ContenentId | RegionId | CountryId | CityId
+---------+--------+-------------+----------+-----------+-------
+2279     | 7175   | 5           | 17       | 135       | NaN
+6027     | 17595  | 1           | 4        | 22        | NaN
+21303    | 56972  | 5           | 17       | 135       | NaN
+25494    | 67461  | 5           | 17       | 135       | NaN
+
+--- Sel 60 ----------------------------------------
+
+[KODE]
+# 3. Mengambil tabel geografis
+users = data['User_User'].copy()
+cities = data['City_Cities'].copy()
+countries = data['Country_Countries'].copy()
+regions = data['Region_Regions'].copy()
+
+# Validasi CountryId -> RegionId
+check_country = users.merge(
+    countries[['CountryId', 'RegionId']],
+    on='CountryId',
+    how='left',
+    suffixes=('_user', '_ref')
+)
+
+invalid_country_region = check_country[
+    check_country['RegionId_user'].notna() &
+    check_country['RegionId_ref'].notna() &
+    (check_country['RegionId_user'] != check_country['RegionId_ref'])
+]
+
+# Validasi RegionId -> ContenentId
+check_region = users.merge(
+    regions[['RegionId', 'ContentId']],
+    on='RegionId',
+    how='left'
+)
+
+invalid_region_continent = check_region[
+    check_region['ContenentId'].notna() &
+    check_region['ContentId'].notna() &
+    (check_region['ContenentId'] != check_region['ContentId'])
+]
+
+# Validasi CityId -> CountryId
+check_city = users.merge(
+    cities[['CityId', 'CountryId']],
+    on='CityId',
+    how='left',
+    suffixes=('_user', '_city')
+)
+
+invalid_city_country = check_city[
+    check_city['CityId'].notna() &
+    check_city['CountryId_user'].notna() &
+    check_city['CountryId_city'].notna() &
+    (check_city['CountryId_user'] != check_city['CountryId_city'])
+]
+
+# Ringkasan hasil
+geography_check = pd.DataFrame({
+    'Pemeriksaan': [
+        'CountryId dengan RegionId',
+        'RegionId dengan ContenentId',
+        'CityId dengan CountryId'
+    ],
+    'Jumlah_Tidak_Konsisten': [
+        len(invalid_country_region),
+        len(invalid_region_continent),
+        len(invalid_city_country)
+    ]
+})
+
+display(geography_check)
+
+[TABEL]
+(indeks) | Pemeriksaan                 | Jumlah_Tidak_Konsisten
+---------+-----------------------------+-----------------------
+0        | CountryId dengan RegionId   | 1
+1        | RegionId dengan ContenentId | 19
+2        | CityId dengan CountryId     | 6044
+
+--- Sel 61 ----------------------------------------
+
+[KODE]
+# Menampilkan contoh ketidaksesuaian geografis
+
+print("1. CountryId dengan RegionId")
+display(
+    invalid_country_region[
+        ['UserId', 'CountryId', 'RegionId_user', 'RegionId_ref']
+    ].head(10)
+)
+
+print("2. RegionId dengan ContenentId")
+display(
+    invalid_region_continent[
+        ['UserId', 'RegionId', 'ContenentId', 'ContentId']
+    ].head(10)
+)
+
+print("3. CityId dengan CountryId")
+display(
+    invalid_city_country[
+        ['UserId', 'CityId', 'CountryId_user', 'CountryId_city']
+    ].head(20)
+)
+
+[KELUARAN]
+1. CountryId dengan RegionId
+
+[TABEL]
+(indeks) | UserId | CountryId | RegionId_user | RegionId_ref
+---------+--------+-----------+---------------+-------------
+30407    | 79730  | 76        | 20            | 12
+
+[KELUARAN]
+2. RegionId dengan ContenentId
+
+[TABEL]
+(indeks) | UserId | RegionId | ContenentId | ContentId
+---------+--------+----------+-------------+----------
+1384     | 4305   | 0        | 5           | 0
+6093     | 17778  | 0        | 5           | 0
+7297     | 21064  | 0        | 3           | 0
+8122     | 23154  | 0        | 3           | 0
+8845     | 25020  | 0        | 5           | 0
+12060    | 33805  | 0        | 3           | 0
+13271    | 36830  | 0        | 3           | 0
+14528    | 39883  | 0        | 3           | 0
+15901    | 43346  | 0        | 3           | 0
+16316    | 44388  | 0        | 3           | 0
+
+[KELUARAN]
+3. CityId dengan CountryId
+
+[TABEL]
+(indeks) | UserId | CityId | CountryId_user | CountryId_city
+---------+--------+--------+----------------+---------------
+0        | 14     | 220.0  | 155            | 27.0
+5        | 26     | 4485.0 | 163            | 109.0
+12       | 37     | 721.0  | 158            | 51.0
+17       | 52     | 535.0  | 109            | 48.0
+21       | 59     | 692.0  | 150            | 51.0
+23       | 61     | 535.0  | 109            | 48.0
+32       | 92     | 426.0  | 163            | 48.0
+44       | 122    | 1434.0 | 109            | 51.0
+52       | 147    | 1963.0 | 145            | 51.0
+55       | 153    | 1434.0 | 109            | 51.0
+60       | 158    | 1434.0 | 109            | 51.0
+65       | 176    | 535.0  | 109            | 48.0
+71       | 185    | 426.0  | 163            | 48.0
+73       | 189    | 1434.0 | 109            | 51.0
+79       | 199    | 426.0  | 163            | 48.0
+103      | 277    | 781.0  | 163            | 51.0
+104      | 279    | 1434.0 | 109            | 51.0
+106      | 288    | 535.0  | 109            | 48.0
+107      | 296    | 1434.0 | 109            | 51.0
+112      | 317    | 426.0  | 163            | 48.0
+
+--- Sel 62 ----------------------------------------
+
+[KODE]
+# A. Detail CountryId 76 yang bermasalah
+
+print("Detail CountryId 76")
+display(
+    countries[countries['CountryId'] == 76]
+)
+
+print("Detail RegionId 12 dan 20")
+display(
+    regions[regions['RegionId'].isin([12, 20])]
+)
+
+# B. Detail RegionId 0
+print("Detail RegionId 0")
+display(
+    regions[regions['RegionId'] == 0]
+)
+
+# C. Detail beberapa CityId yang tidak cocok
+city_ids = [220, 4485, 721, 535, 692, 426, 1434]
+
+city_detail = (
+    cities[cities['CityId'].isin(city_ids)]
+    .merge(
+        countries[['CountryId', 'Country']],
+        on='CountryId',
+        how='left'
+    )
+)
+
+print("Nama kota dan negara berdasarkan tabel referensi")
+display(city_detail)
+
+# D. Bandingkan negara pengguna dengan negara referensi kota
+user_city_detail = (
+    invalid_city_country[
+        invalid_city_country['CityId'].isin(city_ids)
+    ][['UserId', 'CityId', 'CountryId_user', 'CountryId_city']]
+    .merge(
+        countries[['CountryId', 'Country']],
+        left_on='CountryId_user',
+        right_on='CountryId',
+        how='left'
+    )
+    .rename(columns={'Country': 'Negara_Pengguna'})
+    .drop(columns='CountryId')
+    .merge(
+        countries[['CountryId', 'Country']],
+        left_on='CountryId_city',
+        right_on='CountryId',
+        how='left'
+    )
+    .rename(columns={'Country': 'Negara_Referensi_Kota'})
+    .drop(columns='CountryId')
+)
+
+print("Perbandingan negara pengguna dan negara kota")
+display(user_city_detail.head(30))
+
+[KELUARAN]
+Detail CountryId 76
+
+[TABEL]
+(indeks) | CountryId | Country | RegionId
+---------+-----------+---------+---------
+76       | 76        | Cyprus  | 12
+
+[KELUARAN]
+Detail RegionId 12 dan 20
+
+[TABEL]
+(indeks) | Region          | RegionId | ContentId
+---------+-----------------+----------+----------
+12       | Middle East     | 12       | 3
+20       | Southern Europe | 20       | 5
+
+[KELUARAN]
+Detail RegionId 0
+
+[TABEL]
+(indeks) | Region | RegionId | ContentId
+---------+--------+----------+----------
+0        | -      | 0        | 0
+
+[KELUARAN]
+Nama kota dan negara berdasarkan tabel referensi
+
+[TABEL]
+(indeks) | CityId | CityName  | CountryId | Country
+---------+--------+-----------+-----------+--------------
+0        | 220    | Lagos     | 27        | NIGERIA
+1        | 426    | London    | 48        | Canada
+2        | 535    | Sydney    | 48        | Canada
+3        | 692    | Athens    | 51        | United States
+4        | 721    | Belgium   | 51        | United States
+5        | 1434   | Melbourne | 51        | United States
+6        | 4485   | Kettering | 109       | Australia
+
+[KELUARAN]
+Perbandingan negara pengguna dan negara kota
+
+[TABEL]
+(indeks) | UserId | CityId | CountryId_user | CountryId_city | Negara_Pengguna | Negara_Referensi_Kota
+---------+--------+--------+----------------+----------------+-----------------+----------------------
+0        | 14     | 220.0  | 155            | 27.0           | Portugal        | NIGERIA
+1        | 26     | 4485.0 | 163            | 109.0          | United Kingdom  | Australia
+2        | 37     | 721.0  | 158            | 51.0           | Belgium         | United States
+3        | 52     | 535.0  | 109            | 48.0           | Australia       | Canada
+4        | 59     | 692.0  | 150            | 51.0           | Greece          | United States
+5        | 61     | 535.0  | 109            | 48.0           | Australia       | Canada
+6        | 92     | 426.0  | 163            | 48.0           | United Kingdom  | Canada
+7        | 122    | 1434.0 | 109            | 51.0           | Australia       | United States
+8        | 153    | 1434.0 | 109            | 51.0           | Australia       | United States
+9        | 158    | 1434.0 | 109            | 51.0           | Australia       | United States
+10       | 176    | 535.0  | 109            | 48.0           | Australia       | Canada
+11       | 185    | 426.0  | 163            | 48.0           | United Kingdom  | Canada
+12       | 189    | 1434.0 | 109            | 51.0           | Australia       | United States
+13       | 199    | 426.0  | 163            | 48.0           | United Kingdom  | Canada
+14       | 279    | 1434.0 | 109            | 51.0           | Australia       | United States
+15       | 288    | 535.0  | 109            | 48.0           | Australia       | Canada
+16       | 296    | 1434.0 | 109            | 51.0           | Australia       | United States
+17       | 317    | 426.0  | 163            | 48.0           | United Kingdom  | Canada
+18       | 336    | 1434.0 | 109            | 51.0           | Australia       | United States
+19       | 340    | 535.0  | 109            | 48.0           | Australia       | Canada
+20       | 378    | 535.0  | 109            | 48.0           | Australia       | Canada
+21       | 386    | 1434.0 | 109            | 51.0           | Australia       | United States
+22       | 455    | 426.0  | 163            | 48.0           | United Kingdom  | Canada
+23       | 462    | 1434.0 | 109            | 51.0           | Australia       | United States
+24       | 525    | 535.0  | 109            | 48.0           | Australia       | Canada
+25       | 571    | 535.0  | 109            | 48.0           | Australia       | Canada
+26       | 590    | 1434.0 | 109            | 51.0           | Australia       | United States
+27       | 636    | 535.0  | 109            | 48.0           | Australia       | Canada
+28       | 646    | 426.0  | 163            | 48.0           | United Kingdom  | Canada
+29       | 648    | 426.0  | 163            | 48.0           | United Kingdom  | Canada
+
+--- Sel 63 ----------------------------------------
+
+[KODE]
+city_mismatch_detail = (
+    invalid_city_country
+    .groupby(['CityId', 'CountryId_user', 'CountryId_city'])
+    .size()
+    .reset_index(name='Jumlah_Kasus')
+    .sort_values('Jumlah_Kasus', ascending=False)
+)
+
+display(city_mismatch_detail.head(20))
+
+[TABEL]
+(indeks) | CityId | CountryId_user | CountryId_city | Jumlah_Kasus
+---------+--------+----------------+----------------+-------------
+151      | 1434.0 | 109            | 51.0           | 1501
+49       | 426.0  | 163            | 48.0           | 995
+70       | 535.0  | 109            | 48.0           | 978
+88       | 693.0  | 138            | 51.0           | 224
+86       | 667.0  | 162            | 51.0           | 130
+111      | 935.0  | 109            | 51.0           | 125
+147      | 1396.0 | 163            | 51.0           | 114
+7        | 161.0  | 109            | 22.0           | 107
+148      | 1399.0 | 105            | 51.0           | 78
+117      | 968.0  | 160            | 51.0           | 66
+101      | 781.0  | 163            | 51.0           | 66
+95       | 743.0  | 163            | 51.0           | 59
+80       | 583.0  | 135            | 48.0           | 53
+67       | 532.0  | 109            | 48.0           | 47
+46       | 394.0  | 51             | 48.0           | 45
+123      | 1011.0 | 163            | 51.0           | 44
+1        | 26.0   | 109            | 7.0            | 40
+253      | 4575.0 | 163            | 109.0          | 37
+35       | 337.0  | 163            | 48.0           | 36
+87       | 692.0  | 150            | 51.0           | 36
+
+--- Sel 64 ----------------------------------------
+
+[KODE]
+# Mengambil 10 kombinasi ketidaksesuaian terbanyak
+top_10_city = city_mismatch_detail.head(10).copy()
+
+# Menambahkan nama kota
+top_10_city = top_10_city.merge(
+    cities[['CityId', 'CityName']],
+    on='CityId',
+    how='left'
+)
+
+# Menambahkan nama negara berdasarkan CountryId pengguna
+top_10_city = top_10_city.merge(
+    countries[['CountryId', 'Country']],
+    left_on='CountryId_user',
+    right_on='CountryId',
+    how='left'
+).rename(columns={'Country': 'Negara_Pengguna'})
+
+top_10_city = top_10_city.drop(columns='CountryId')
+
+# Menambahkan nama negara berdasarkan referensi kota
+top_10_city = top_10_city.merge(
+    countries[['CountryId', 'Country']],
+    left_on='CountryId_city',
+    right_on='CountryId',
+    how='left'
+).rename(columns={'Country': 'Negara_Referensi_Kota'})
+
+top_10_city = top_10_city.drop(columns='CountryId')
+
+display(top_10_city)
+
+[TABEL]
+(kolom bagian 1 dari 2)
+(indeks) | CityId | CountryId_user | CountryId_city | Jumlah_Kasus | CityName   | Negara_Pengguna
+---------+--------+----------------+----------------+--------------+------------+----------------
+0        | 1434.0 | 109            | 51.0           | 1501         | Melbourne  | Australia
+1        | 426.0  | 163            | 48.0           | 995          | London     | United Kingdom
+2        | 535.0  | 109            | 48.0           | 978          | Sydney     | Australia
+3        | 693.0  | 138            | 51.0           | 224          | Atlanta    | Georgia
+4        | 667.0  | 162            | 51.0           | 130          | Amsterdam  | Netherlands
+5        | 935.0  | 109            | 51.0           | 125          | Darwin     | Australia
+6        | 1396.0 | 163            | 51.0           | 114          | Manchester | United Kingdom
+7        | 161.0  | 109            | 22.0           | 107          | Newcastle  | Australia
+8        | 1399.0 | 105            | 51.0           | 78           | Manila     | Philippines
+9        | 968.0  | 160            | 51.0           | 66           | Dublin     | Ireland
+
+(kolom bagian 2 dari 2)
+(indeks) | Negara_Referensi_Kota
+---------+----------------------
+0        | United States
+1        | Canada
+2        | Canada
+3        | United States
+4        | United States
+5        | United States
+6        | United States
+7        | South Africa
+8        | United States
+9        | United States
+
+--- Sel 65 ----------------------------------------
+
+[KODE]
+# Ringkasan masalah pemetaan kota
+
+print("Jumlah CityId bermasalah:",
+      invalid_city_country['CityId'].nunique())
+
+print("Jumlah kombinasi CityId-CountryId:",
+      city_mismatch_detail.shape[0])
+
+print("Jumlah pengguna terdampak:",
+      invalid_city_country['UserId'].nunique())
+
+# Memeriksa apakah satu CityId memiliki lebih dari satu CountryId
+city_mapping_check = (
+    cities.groupby('CityId')
+    .agg(
+        Jumlah_Negara=('CountryId', 'nunique'),
+        Daftar_CountryId=('CountryId', lambda x: list(x.unique()))
+    )
+)
+
+display(
+    city_mapping_check[
+        city_mapping_check['Jumlah_Negara'] > 1
+    ]
+)
+
+[KELUARAN]
+Jumlah CityId bermasalah: 261
+Jumlah kombinasi CityId-CountryId: 292
+Jumlah pengguna terdampak: 6044
+
+[TABEL]
+(tabel kosong: tidak ada baris)
+CityId | Jumlah_Negara | Daftar_CountryId
+-------+---------------+-----------------
+
+--- Sel 66 ----------------------------------------
+
+Hasil validasi hierarki geografis menunjukkan adanya ketidaksesuaian antara identitas negara pengguna dan negara yang terasosiasi dengan identitas kota pada tabel referensi. Ketidaksesuaian ditemukan pada 6.044 data pengguna. Pemeriksaan lebih lanjut menunjukkan bahwa beberapa kota, seperti Melbourne, London, dan Sydney, memiliki negara referensi yang berbeda dari negara yang tercatat pada data pengguna. Oleh karena itu, atribut geografis kota tidak digunakan sebagai dasar analisis utama sebelum validitas pemetaannya dapat dipastikan.
+
+--- Sel 67 ----------------------------------------
+
+[KODE]
+# Memeriksa keunikan CityId pada tabel kota
+
+city_mapping_check = (
+    cities.groupby('CityId')
+    .agg(
+        Jumlah_Baris=('CityId', 'size'),
+        Jumlah_Negara=('CountryId', 'nunique'),
+        Daftar_CountryId=('CountryId', lambda x: list(x.unique()))
+    )
+    .reset_index()
+)
+
+print("Jumlah CityId:")
+print(cities['CityId'].nunique())
+
+print("Jumlah baris tabel City:")
+print(len(cities))
+
+print("\nCityId dengan lebih dari satu pemetaan negara:")
+display(
+    city_mapping_check[
+        (city_mapping_check['Jumlah_Baris'] > 1) |
+        (city_mapping_check['Jumlah_Negara'] > 1)
+    ]
+)
+
+[KELUARAN]
+Jumlah CityId:
+9143
+Jumlah baris tabel City:
+9143
+
+CityId dengan lebih dari satu pemetaan negara:
+
+[TABEL]
+(tabel kosong: tidak ada baris)
+(indeks) | CityId | Jumlah_Baris | Jumlah_Negara | Daftar_CountryId
+---------+--------+--------------+---------------+-----------------
+
+--- Sel 68 ----------------------------------------
+
+[KODE]
+# Memeriksa duplikasi nama kota
+
+duplicate_city_name = (
+    cities.groupby('CityName')
+    .agg(
+        Jumlah_CityId=('CityId', 'nunique'),
+        Daftar_CityId=('CityId', lambda x: list(x.unique())),
+        Daftar_CountryId=('CountryId', lambda x: list(x.unique()))
+    )
+    .reset_index()
+)
+
+duplicate_city_name = duplicate_city_name[
+    duplicate_city_name['Jumlah_CityId'] > 1
+].sort_values('Jumlah_CityId', ascending=False)
+
+print("Jumlah nama kota yang memiliki lebih dari satu CityId:",
+      len(duplicate_city_name))
+
+display(duplicate_city_name.head(20))
+
+[KELUARAN]
+Jumlah nama kota yang memiliki lebih dari satu CityId: 323
+
+[TABEL]
+(kolom bagian 1 dari 2)
+(indeks) | CityName    | Jumlah_CityId | Daftar_CityId
+---------+-------------+---------------+---------------------------------------------
+0        | -           | 8             | [0, 639, 2662, 3003, 3304, 3679, 5751, 7910]
+6300     | Richmond    | 5             | [496, 1758, 5034, 5618, 8791]
+1223     | Cambridge   | 4             | [337, 805, 5502, 8108]
+8362     | Windsor     | 4             | [579, 2120, 5391, 9097]
+98       | Albany      | 4             | [649, 3692, 5480, 6722]
+2878     | Hamilton    | 4             | [390, 1148, 4355, 5525]
+3699     | Kingston    | 4             | [242, 407, 4508, 8485]
+2572     | Georgetown  | 4             | [380, 1103, 3329, 4276]
+7988     | Victoria    | 4             | [26, 562, 5312, 6971]
+622      | Bedford     | 3             | [316, 3806, 7989]
+8265     | Weston      | 3             | [2096, 5371, 9064]
+748      | Bexley      | 3             | [736, 3841, 8008]
+120      | Alexandria  | 3             | [50, 653, 3701]
+354      | Atlanta     | 3             | [693, 6333, 7352]
+5181     | Newcastle   | 3             | [161, 4820, 8649]
+7677     | Toronto     | 3             | [545, 2003, 5263]
+6995     | Somerset    | 3             | [1890, 5115, 8872]
+7073     | Southampton | 3             | [521, 1910, 8887]
+6740     | Seaford     | 3             | [1844, 5086, 8843]
+6708     | Scarborough | 3             | [1836, 5083, 8838]
+
+(kolom bagian 2 dari 2)
+(indeks) | Daftar_CountryId
+---------+-------------------------------------
+0        | [0, 51, 93, 101, 103, 109, 123, 163]
+6300     | [48, 51, 109, 115, 163]
+1223     | [48, 51, 115, 163]
+8362     | [48, 51, 109, 163]
+98       | [51, 109, 115, 146]
+2878     | [48, 51, 109, 115]
+3699     | [37, 48, 109, 163]
+2572     | [48, 51, 103, 109]
+7988     | [7, 48, 109, 152]
+622      | [48, 109, 163]
+8265     | [51, 109, 163]
+748      | [51, 109, 163]
+120      | [14, 51, 109]
+354      | [51, 138, 159]
+5181     | [22, 109, 163]
+7677     | [48, 51, 109]
+6995     | [51, 109, 163]
+7073     | [48, 51, 163]
+6740     | [51, 109, 163]
+6708     | [51, 109, 163]
+
+--- Sel 69 ----------------------------------------
+
+[KODE]
+# Mengukur variasi CountryId pengguna untuk setiap CityId
+
+user_city_mapping = (
+    users.dropna(subset=['CityId', 'CountryId'])
+    .groupby('CityId')
+    .agg(
+        Jumlah_Pengguna=('UserId', 'nunique'),
+        Jumlah_Negara_Pengguna=('CountryId', 'nunique'),
+        Daftar_Negara_Pengguna=('CountryId', lambda x: sorted(x.unique()))
+    )
+    .reset_index()
+)
+
+user_city_mapping = user_city_mapping[
+    user_city_mapping['Jumlah_Negara_Pengguna'] > 1
+].sort_values('Jumlah_Pengguna', ascending=False)
+
+print("Jumlah CityId yang digunakan oleh pengguna dari beberapa negara:",
+      len(user_city_mapping))
+
+display(user_city_mapping.head(20))
+
+[KELUARAN]
+Jumlah CityId yang digunakan oleh pengguna dari beberapa negara: 194
+
+[TABEL]
+(indeks) | CityId | Jumlah_Pengguna | Jumlah_Negara_Pengguna | Daftar_Negara_Pengguna
+---------+--------+-----------------+------------------------+-----------------------
+944      | 1434.0 | 1502            | 2                      | [51, 109]
+3164     | 4940.0 | 1232            | 2                      | [109, 163]
+293      | 426.0  | 1002            | 2                      | [48, 163]
+1480     | 2282.0 | 233             | 2                      | [69, 70]
+469      | 693.0  | 228             | 2                      | [51, 138]
+377      | 545.0  | 176             | 3                      | [48, 51, 109]
+379      | 554.0  | 144             | 2                      | [48, 51]
+450      | 667.0  | 131             | 2                      | [51, 162]
+107      | 161.0  | 112             | 3                      | [22, 109, 163]
+3513     | 5506.0 | 108             | 2                      | [115, 163]
+92       | 136.0  | 83              | 2                      | [22, 51]
+640      | 968.0  | 68              | 2                      | [51, 160]
+16       | 26.0   | 61              | 2                      | [48, 109]
+1787     | 2745.0 | 58              | 2                      | [93, 96]
+303      | 441.0  | 56              | 2                      | [48, 159]
+367      | 532.0  | 48              | 2                      | [48, 109]
+668      | 1011.0 | 45              | 2                      | [51, 163]
+515      | 765.0  | 44              | 2                      | [51, 163]
+230      | 337.0  | 42              | 3                      | [51, 115, 163]
+267      | 390.0  | 42              | 4                      | [48, 51, 109, 115]
+
+--- Sel 70 ----------------------------------------
+
+[KODE]
+# Ringkasan pemetaan CityId pada tabel referensi
+city_mapping_check = (
+    cities.groupby('CityId')
+    .agg(
+        Jumlah_Baris=('CityId', 'size'),
+        Jumlah_Negara=('CountryId', 'nunique')
+    )
+    .reset_index()
+)
+
+print("Jumlah CityId dengan lebih dari satu baris:",
+      (city_mapping_check['Jumlah_Baris'] > 1).sum())
+
+print("Jumlah CityId dengan lebih dari satu negara:",
+      (city_mapping_check['Jumlah_Negara'] > 1).sum())
+
+[KELUARAN]
+Jumlah CityId dengan lebih dari satu baris: 0
+Jumlah CityId dengan lebih dari satu negara: 0
+
+--- Sel 71 ----------------------------------------
+
+[KODE]
+# Pemeriksaan missing value pada master dataset
+missing_master = pd.DataFrame({
+    'Jumlah_Missing': master.isna().sum(),
+    'Persentase_Missing': (
+        master.isna().mean() * 100
+    ).round(4)
+})
+
+display(
+    missing_master[
+        missing_master['Jumlah_Missing'] > 0
+    ].sort_values('Jumlah_Missing', ascending=False)
+)
+
+[TABEL]
+(indeks)          | Jumlah_Missing | Persentase_Missing
+------------------+----------------+-------------------
+CityId            | 8              | 0.0151
+UserCityId        | 8              | 0.0151
+UserCityName      | 8              | 0.0151
+UserCityCountryId | 8              | 0.0151
+
+--- Sel 72 ----------------------------------------
+
+Tahapan preprocessing dilakukan melalui pemeriksaan struktur data, validasi primary key dan foreign key, serta penggabungan sembilan tabel menjadi satu master dataset. Hasil penggabungan berisi 52.930 transaksi, sama dengan jumlah transaksi pada data awal, sehingga tidak ditemukan kehilangan transaksi selama proses penggabungan. Pemeriksaan missing value menemukan delapan data kosong pada atribut geografis kota dengan persentase sebesar 0,0151%. Selain itu, ditemukan ketidaksesuaian hubungan geografis antara atribut kota, negara, region, dan benua. Oleh karena itu, atribut geografis yang tidak sesuai tidak digunakan sebagai dasar analisis utama. Data tetap dipertahankan tanpa penghapusan atau koreksi nilai secara spekulatif.
+
+--- Sel 73 ----------------------------------------
+
+[KODE]
+# 1. Statistik deskriptif rating berdasarkan jenis atraksi
+descriptive_rating = (
+    master.groupby('AttractionType')['Rating']
+    .agg(
+        Jumlah='count',
+        Mean='mean',
+        Median='median',
+        Std='std',
+        Minimum='min',
+        Maksimum='max'
+    )
+    .reset_index()
+    .sort_values('Mean', ascending=False)
+)
+
+display(descriptive_rating.round(4))
+
+
+# 2. Mean rank berdasarkan satu transaksi per pengguna
+user_level_clean = user_level_data[
+    ['UserId', 'Rating', 'AttractionType',
+     'VisitMode', 'Country', 'Contenent']
+].copy()
+
+user_level_clean['Rating_Rank'] = (
+    user_level_clean['Rating'].rank(method='average')
+)
+
+rank_summary_export = (
+    user_level_clean.groupby('AttractionType')
+    .agg(
+        Jumlah=('Rating', 'count'),
+        Mean_Rating=('Rating', 'mean'),
+        Median_Rating=('Rating', 'median'),
+        Mean_Rank=('Rating_Rank', 'mean')
+    )
+    .reset_index()
+    .sort_values('Mean_Rank', ascending=False)
+)
+
+display(rank_summary_export.round(4))
+
+
+# 3. Membuat tabel pasangan Dunn yang signifikan
+dunn_matrix = posthoc_user.copy()
+
+dunn_matrix.index.name = 'AttractionType'
+
+dunn_pairs = []
+
+categories = list(dunn_matrix.index)
+
+for i in range(len(categories)):
+    for j in range(i + 1, len(categories)):
+        category_1 = categories[i]
+        category_2 = categories[j]
+        p_value = dunn_matrix.loc[category_1, category_2]
+
+        if p_value < 0.05:
+            dunn_pairs.append({
+                'Kategori_1': category_1,
+                'Kategori_2': category_2,
+                'P_Value_Adjusted': p_value,
+                'Mean_Rank_1': rank_summary_export.loc[
+                    rank_summary_export['AttractionType'] == category_1,
+                    'Mean_Rank'
+                ].iloc[0],
+                'Mean_Rank_2': rank_summary_export.loc[
+                    rank_summary_export['AttractionType'] == category_2,
+                    'Mean_Rank'
+                ].iloc[0]
+            })
+
+dunn_significant_export = pd.DataFrame(dunn_pairs)
+
+if not dunn_significant_export.empty:
+    dunn_significant_export['Kategori_Mean_Rank_Lebih_Tinggi'] = (
+        dunn_significant_export.apply(
+            lambda row: row['Kategori_1']
+            if row['Mean_Rank_1'] > row['Mean_Rank_2']
+            else row['Kategori_2'],
+            axis=1
+        )
+    )
+
+    dunn_significant_export = (
+        dunn_significant_export
+        .sort_values('P_Value_Adjusted')
+    )
+
+print("Jumlah pasangan Dunn signifikan:",
+      len(dunn_significant_export))
+
+display(dunn_significant_export.head(10))
+
+[TABEL]
+(indeks) | AttractionType                 | Jumlah | Mean   | Median | Std    | Minimum | Maksimum
+---------+--------------------------------+--------+--------+--------+--------+---------+---------
+15       | Water Parks                    | 6429   | 4.6466 | 5.0    | 0.6424 | 1       | 5
+12       | Spas                           | 28     | 4.5714 | 5.0    | 0.7418 | 2       | 5
+3        | Caverns & Caves                | 135    | 4.5037 | 5.0    | 0.7519 | 1       | 5
+7        | National Parks                 | 511    | 4.4168 | 5.0    | 0.9120 | 1       | 5
+9        | Neighborhoods                  | 44     | 4.3182 | 5.0    | 0.8565 | 2       | 5
+8        | Nature & Wildlife Areas        | 13251  | 4.2668 | 4.0    | 0.8741 | 1       | 5
+6        | History Museums                | 978    | 4.2566 | 4.0    | 0.8984 | 1       | 5
+11       | Religious Sites                | 6711   | 4.2071 | 4.0    | 0.8964 | 1       | 5
+1        | Ballets                        | 377    | 4.1804 | 4.0    | 0.9449 | 1       | 5
+10       | Points of Interest & Landmarks | 6252   | 4.1312 | 4.0    | 0.9549 | 1       | 5
+14       | Volcanos                       | 2318   | 4.1014 | 4.0    | 0.9400 | 1       | 5
+0        | Ancient Ruins                  | 581    | 4.0585 | 4.0    | 0.9983 | 1       | 5
+13       | Speciality Museums             | 31     | 4.0323 | 4.0    | 1.0796 | 1       | 5
+16       | Waterfalls                     | 2245   | 3.8971 | 4.0    | 0.9913 | 1       | 5
+4        | Flea & Street Markets          | 1324   | 3.8693 | 4.0    | 0.9899 | 1       | 5
+2        | Beaches                        | 10917  | 3.8457 | 4.0    | 1.1248 | 1       | 5
+5        | Historic Sites                 | 798    | 3.5388 | 4.0    | 1.0734 | 1       | 5
+
+[TABEL]
+(indeks) | AttractionType                 | Jumlah | Mean_Rating | Median_Rating | Mean_Rank
+---------+--------------------------------+--------+-------------+---------------+-----------
+15       | Water Parks                    | 4543   | 4.6465      | 5.0           | 21559.4142
+3        | Caverns & Caves                | 113    | 4.5044      | 5.0           | 20018.3673
+12       | Spas                           | 21     | 4.4762      | 5.0           | 19830.8333
+7        | National Parks                 | 371    | 4.4232      | 5.0           | 19734.1927
+6        | History Museums                | 450    | 4.3667      | 5.0           | 18598.9778
+9        | Neighborhoods                  | 28     | 4.3571      | 5.0           | 18379.1071
+1        | Ballets                        | 206    | 4.2913      | 5.0           | 17983.1748
+8        | Nature & Wildlife Areas        | 8924   | 4.2675      | 4.0           | 17510.1725
+14       | Volcanos                       | 862    | 4.1671      | 4.0           | 16605.5046
+11       | Religious Sites                | 4234   | 4.1743      | 4.0           | 16603.6998
+10       | Points of Interest & Landmarks | 3759   | 4.1067      | 4.0           | 16101.3005
+0        | Ancient Ruins                  | 300    | 4.0667      | 4.0           | 15910.0467
+13       | Speciality Museums             | 20     | 3.9000      | 4.0           | 15020.3000
+2        | Beaches                        | 7548   | 3.8480      | 4.0           | 14122.4536
+16       | Waterfalls                     | 1249   | 3.8911      | 4.0           | 13937.5312
+4        | Flea & Street Markets          | 475    | 3.8568      | 4.0           | 13726.2916
+5        | Historic Sites                 | 427    | 3.4824      | 4.0           | 10812.5445
+
+[KELUARAN]
+Jumlah pasangan Dunn signifikan: 65
+
+[TABEL]
+(kolom bagian 1 dari 2)
+(indeks) | Kategori_1                     | Kategori_2              | P_Value_Adjusted | Mean_Rank_1
+---------+--------------------------------+-------------------------+------------------+-------------
+18       | Beaches                        | Water Parks             | 0.000000e+00     | 14122.453630
+58       | Points of Interest & Landmarks | Water Parks             | 7.529980e-165    | 16101.300479
+64       | Water Parks                    | Waterfalls              | 4.308327e-153    | 21559.414154
+60       | Religious Sites                | Water Parks             | 8.937268e-145    | 16603.699811
+56       | Nature & Wildlife Areas        | Water Parks             | 9.174472e-133    | 17510.172456
+14       | Beaches                        | Nature & Wildlife Areas | 3.189293e-126    | 14122.453630
+41       | Historic Sites                 | Water Parks             | 3.086279e-121    | 10812.544496
+32       | Flea & Street Markets          | Water Parks             | 7.114153e-71     | 13726.291579
+35       | Historic Sites                 | Nature & Wildlife Areas | 5.257358e-49     | 10812.544496
+62       | Volcanos                       | Water Parks             | 1.169802e-47     | 16605.504640
+
+(kolom bagian 2 dari 2)
+(indeks) | Mean_Rank_2  | Kategori_Mean_Rank_Lebih_Tinggi
+---------+--------------+--------------------------------
+18       | 21559.414154 | Water Parks
+58       | 21559.414154 | Water Parks
+64       | 13937.531225 | Water Parks
+60       | 21559.414154 | Water Parks
+56       | 21559.414154 | Water Parks
+14       | 17510.172456 | Nature & Wildlife Areas
+41       | 21559.414154 | Water Parks
+32       | 21559.414154 | Water Parks
+35       | 17510.172456 | Nature & Wildlife Areas
+62       | 21559.414154 | Water Parks
+
+--- Sel 74 ----------------------------------------
+
+[KODE]
+# Ringkasan kualitas data
+
+validation_summary = pd.DataFrame({
+    'Pemeriksaan': [
+        'Jumlah transaksi master',
+        'Jumlah pengguna unik',
+        'Jumlah kolom master',
+        'Missing value pada CityId',
+        'Missing value pada UserCityId',
+        'Missing value pada UserCityName',
+        'Missing value pada UserCityCountryId',
+        'Ketidaksesuaian Country-Region',
+        'Ketidaksesuaian Region-Continent',
+        'Ketidaksesuaian City-Country',
+        'CityId duplikat pada tabel referensi',
+        'Jumlah jenis atraksi',
+        'Jumlah pengguna pada data analisis'
+    ],
+    'Hasil': [
+        len(master),
+        master['UserId'].nunique(),
+        master.shape[1],
+        master['CityId'].isna().sum(),
+        master['UserCityId'].isna().sum(),
+        master['UserCityName'].isna().sum(),
+        master['UserCityCountryId'].isna().sum(),
+        len(invalid_country_region),
+        len(invalid_region_continent),
+        len(invalid_city_country),
+        cities['CityId'].duplicated().sum(),
+        master['AttractionType'].nunique(),
+        user_level_clean['UserId'].nunique()
+    ]
+})
+
+display(validation_summary)
+
+[TABEL]
+(indeks) | Pemeriksaan                          | Hasil
+---------+--------------------------------------+------
+0        | Jumlah transaksi master              | 52930
+1        | Jumlah pengguna unik                 | 33530
+2        | Jumlah kolom master                  | 29
+3        | Missing value pada CityId            | 8
+4        | Missing value pada UserCityId        | 8
+5        | Missing value pada UserCityName      | 8
+6        | Missing value pada UserCityCountryId | 8
+7        | Ketidaksesuaian Country-Region       | 1
+8        | Ketidaksesuaian Region-Continent     | 19
+9        | Ketidaksesuaian City-Country         | 6044
+10       | CityId duplikat pada tabel referensi | 0
+11       | Jumlah jenis atraksi                 | 17
+12       | Jumlah pengguna pada data analisis   | 33530
+
+--- Sel 75 ----------------------------------------
+
+[KODE]
+from google.colab import files
+files.download('Hasil_Analisis_FPADS_2026.xlsx')
+
+[KELUARAN]
+[Unduhan berkas dipicu: Hasil_Analisis_FPADS_2026.xlsx, 9.034.990 byte]
+
+====================================================================================================
+H. Analisis Tren Waktu
+====================================================================================================
+
+--- Sel 76 ----------------------------------------
+
+[KODE]
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# Mengambil data dari master
+ts_data = master[
+    ['VisitYear', 'VisitMonth', 'Rating', 'AttractionType']
+].copy()
+
+# Konversi ke numerik
+for col in ['VisitYear', 'VisitMonth', 'Rating']:
+    ts_data[col] = pd.to_numeric(ts_data[col], errors='coerce')
+
+# Menghapus missing value
+ts_data = ts_data.dropna(
+    subset=['VisitYear', 'VisitMonth', 'Rating']
+)
+
+# Membuat tanggal
+ts_data['Tanggal'] = pd.to_datetime(
+    dict(
+        year=ts_data['VisitYear'].astype(int),
+        month=ts_data['VisitMonth'].astype(int),
+        day=1
+    ),
+    errors='coerce'
+)
+
+ts_data = ts_data.dropna(subset=['Tanggal'])
+
+# Agregasi bulanan
+monthly_rating = (
+    ts_data.groupby('Tanggal')
+    .agg(
+        Jumlah_Transaksi=('Rating', 'count'),
+        Rata_Rata_Rating=('Rating', 'mean'),
+        Median_Rating=('Rating', 'median'),
+        Standar_Deviasi=('Rating', 'std')
+    )
+    .reset_index()
+    .sort_values('Tanggal')
+)
+
+# Menampilkan hasil
+print("Ukuran data:", monthly_rating.shape)
+display(monthly_rating)
+
+[KELUARAN]
+Ukuran data: (117, 5)
+
+[TABEL]
+(indeks) | Tanggal    | Jumlah_Transaksi | Rata_Rata_Rating | Median_Rating | Standar_Deviasi
+---------+------------+------------------+------------------+---------------+----------------
+0        | 2013-01-01 | 207              | 4.028986         | 4.0           | 0.964984
+1        | 2013-02-01 | 186              | 4.129032         | 4.0           | 0.938381
+2        | 2013-03-01 | 238              | 4.121849         | 4.0           | 0.966673
+3        | 2013-04-01 | 222              | 4.216216         | 4.0           | 0.911519
+4        | 2013-05-01 | 242              | 4.177686         | 4.0           | 0.900345
+...      | ...        | ...              | ...              | ...           | ...
+112      | 2022-06-01 | 24               | 4.625000         | 5.0           | 0.923721
+113      | 2022-07-01 | 62               | 4.435484         | 5.0           | 0.985484
+114      | 2022-08-01 | 49               | 4.224490         | 5.0           | 1.212183
+115      | 2022-09-01 | 34               | 4.382353         | 5.0           | 0.985184
+116      | 2022-10-01 | 25               | 4.440000         | 5.0           | 0.869866
+
+--- Sel 77 ----------------------------------------
+
+[KODE]
+plt.figure(figsize=(14, 5))
+
+plt.plot(
+    monthly_rating['Tanggal'],
+    monthly_rating['Rata_Rata_Rating'],
+    marker='o'
+)
+
+plt.title('Tren Rata-Rata Rating Wisata per Bulan')
+plt.xlabel('Periode')
+plt.ylabel('Rata-Rata Rating')
+plt.ylim(1, 5)
+plt.grid(True, alpha=0.3)
+plt.xticks(rotation=45)
+plt.tight_layout()
+plt.show()
+
+[GAMBAR] Tren Rata-Rata Rating Wisata per Bulan. Fluktuasi membesar sejak 2020, saat jumlah transaksi sangat sedikit.
+
+--- Sel 78 ----------------------------------------
+
+[KODE]
+plt.figure(figsize=(14, 5))
+
+plt.plot(
+    monthly_rating['Tanggal'],
+    monthly_rating['Jumlah_Transaksi'],
+    marker='o'
+)
+
+plt.title('Tren Jumlah Transaksi Wisata per Bulan')
+plt.xlabel('Periode')
+plt.ylabel('Jumlah Transaksi')
+plt.grid(True, alpha=0.3)
+plt.xticks(rotation=45)
+plt.tight_layout()
+plt.show()
+
+[GAMBAR] Tren Jumlah Transaksi Wisata per Bulan.
+
+--- Sel 79 ----------------------------------------
+
+[KODE]
+# Agregasi berdasarkan tahun
+annual_rating = (
+    ts_data.groupby('VisitYear')
+    .agg(
+        Jumlah_Transaksi=('Rating', 'count'),
+        Rata_Rata_Rating=('Rating', 'mean'),
+        Median_Rating=('Rating', 'median'),
+        Standar_Deviasi=('Rating', 'std')
+    )
+    .reset_index()
+    .sort_values('VisitYear')
+)
+
+display(annual_rating.round(3))
+
+fig, ax1 = plt.subplots(figsize=(12, 5))
+
+# Jumlah transaksi
+ax1.bar(
+    annual_rating['VisitYear'],
+    annual_rating['Jumlah_Transaksi'],
+    alpha=0.5
+)
+ax1.set_xlabel('Tahun')
+ax1.set_ylabel('Jumlah Transaksi')
+
+# Rata-rata rating
+ax2 = ax1.twinx()
+ax2.plot(
+    annual_rating['VisitYear'],
+    annual_rating['Rata_Rata_Rating'],
+    marker='o'
+)
+ax2.set_ylabel('Rata-rata Rating')
+ax2.set_ylim(1, 5)
+
+plt.title('Perkembangan Jumlah Transaksi dan Rata-Rata Rating per Tahun')
+plt.tight_layout()
+plt.show()
+
+[TABEL]
+(indeks) | VisitYear | Jumlah_Transaksi | Rata_Rata_Rating | Median_Rating | Standar_Deviasi
+---------+-----------+------------------+------------------+---------------+----------------
+0        | 2013      | 2983             | 4.167            | 4.0           | 0.933
+1        | 2014      | 4808             | 4.178            | 4.0           | 0.904
+2        | 2015      | 8687             | 4.210            | 4.0           | 0.874
+3        | 2016      | 12823            | 4.172            | 4.0           | 0.949
+4        | 2017      | 9444             | 4.077            | 4.0           | 1.030
+5        | 2018      | 7461             | 4.066            | 4.0           | 1.050
+6        | 2019      | 5913             | 4.252            | 5.0           | 0.991
+7        | 2020      | 529              | 4.297            | 5.0           | 1.054
+8        | 2021      | 35               | 4.543            | 5.0           | 0.657
+9        | 2022      | 247              | 4.344            | 5.0           | 1.059
+
+[GAMBAR] Perkembangan Jumlah Transaksi (batang) dan Rata-Rata Rating (garis) per Tahun.
+
+--- Sel 80 ----------------------------------------
+
+[KODE]
+# Membentuk seluruh rentang bulan kalender
+full_months = pd.date_range(
+    start=ts_data['Tanggal'].min(),
+    end=ts_data['Tanggal'].max(),
+    freq='MS'
+)
+
+monthly_check = (
+    ts_data.groupby('Tanggal')
+    .size()
+    .reindex(full_months, fill_value=0)
+)
+
+print("Jumlah seluruh bulan:", len(full_months))
+print("Bulan tanpa transaksi:", (monthly_check == 0).sum())
+print("\nBulan tanpa transaksi:")
+display(monthly_check[monthly_check == 0])
+
+[KELUARAN]
+Jumlah seluruh bulan: 118
+Bulan tanpa transaksi: 1
+
+Bulan tanpa transaksi:
+
+[TABEL]
+(indeks)   | 0
+-----------+--
+2021-09-01 | 0
+
+--- Sel 81 ----------------------------------------
+
+[KODE]
+# Agregasi berdasarkan bulan kalender
+seasonal_rating = (
+    ts_data.groupby('VisitMonth')
+    .agg(
+        Jumlah_Transaksi=('Rating', 'count'),
+        Rata_Rata_Rating=('Rating', 'mean'),
+        Median_Rating=('Rating', 'median')
+    )
+    .reindex(range(1, 13))
+    .reset_index()
+)
+
+# Nama bulan
+nama_bulan = {
+    1: 'Januari', 2: 'Februari', 3: 'Maret',
+    4: 'April', 5: 'Mei', 6: 'Juni',
+    7: 'Juli', 8: 'Agustus', 9: 'September',
+    10: 'Oktober', 11: 'November', 12: 'Desember'
+}
+
+seasonal_rating['Nama_Bulan'] = (
+    seasonal_rating['VisitMonth'].map(nama_bulan)
+)
+
+display(seasonal_rating.round(3))
+
+[TABEL]
+(indeks) | VisitMonth | Jumlah_Transaksi | Rata_Rata_Rating | Median_Rating | Nama_Bulan
+---------+------------+------------------+------------------+---------------+-----------
+0        | 1          | 4458             | 4.119            | 4.0           | Januari
+1        | 2          | 3671             | 4.104            | 4.0           | Februari
+2        | 3          | 3772             | 4.102            | 4.0           | Maret
+3        | 4          | 4445             | 4.158            | 4.0           | April
+4        | 5          | 4316             | 4.154            | 4.0           | Mei
+5        | 6          | 4361             | 4.175            | 4.0           | Juni
+6        | 7          | 4861             | 4.147            | 4.0           | Juli
+7        | 8          | 5026             | 4.178            | 4.0           | Agustus
+8        | 9          | 4917             | 4.233            | 4.0           | September
+9        | 10         | 4715             | 4.224            | 4.0           | Oktober
+10       | 11         | 3846             | 4.207            | 4.0           | November
+11       | 12         | 4542             | 4.069            | 4.0           | Desember
+
+--- Sel 82 ----------------------------------------
+
+[KODE]
+plt.figure(figsize=(12, 5))
+
+plt.plot(
+    seasonal_rating['Nama_Bulan'],
+    seasonal_rating['Rata_Rata_Rating'],
+    marker='o'
+)
+
+plt.title('Pola Rata-Rata Rating Wisata Berdasarkan Bulan')
+plt.xlabel('Bulan')
+plt.ylabel('Rata-Rata Rating')
+plt.ylim(1, 5)
+plt.grid(alpha=0.3)
+plt.xticks(rotation=45)
+plt.tight_layout()
+plt.show()
+
+[GAMBAR] Pola Rata-Rata Rating Wisata Berdasarkan Bulan. Relatif stabil, sekitar 4,07–4,23.
+
+--- Sel 83 ----------------------------------------
+
+[KODE]
+plt.figure(figsize=(12, 5))
+
+plt.bar(
+    seasonal_rating['Nama_Bulan'],
+    seasonal_rating['Jumlah_Transaksi']
+)
+
+plt.title('Distribusi Jumlah Transaksi Berdasarkan Bulan')
+plt.xlabel('Bulan')
+plt.ylabel('Jumlah Transaksi')
+plt.xticks(rotation=45)
+plt.tight_layout()
+plt.show()
+
+[GAMBAR] Distribusi Jumlah Transaksi Berdasarkan Bulan.
+
+--- Sel 84 ----------------------------------------
+
+[KODE]
+# Menghitung korelasi antara jumlah transaksi dan rata-rata rating
+correlation = monthly_rating[
+    ['Jumlah_Transaksi', 'Rata_Rata_Rating']
+].corr(method='spearman')
+
+display(correlation.round(4))
+
+[TABEL]
+(indeks)         | Jumlah_Transaksi | Rata_Rata_Rating
+-----------------+------------------+-----------------
+Jumlah_Transaksi | 1.0000           | -0.3715
+Rata_Rata_Rating | -0.3715          | 1.0000
+
+--- Sel 85 ----------------------------------------
+
+[KODE]
+plt.figure(figsize=(8, 5))
+
+plt.scatter(
+    monthly_rating['Jumlah_Transaksi'],
+    monthly_rating['Rata_Rata_Rating']
+)
+
+plt.title('Hubungan Jumlah Transaksi dengan Rata-Rata Rating')
+plt.xlabel('Jumlah Transaksi')
+plt.ylabel('Rata-Rata Rating')
+plt.ylim(1, 5)
+plt.grid(alpha=0.3)
+plt.tight_layout()
+plt.show()
+
+[GAMBAR] Hubungan Jumlah Transaksi dengan Rata-Rata Rating (diagram pencar).
+
+--- Sel 86 ----------------------------------------
+
+[KODE]
+# Mengidentifikasi 5 jenis atraksi dengan transaksi terbanyak
+top_5_attraction = (
+    ts_data['AttractionType']
+    .value_counts()
+    .head(5)
+    .index
+    .tolist()
+)
+
+print("5 jenis atraksi dengan transaksi terbanyak:")
+for i, attraction in enumerate(top_5_attraction, 1):
+    print(f"{i}. {attraction}")
+
+[KELUARAN]
+5 jenis atraksi dengan transaksi terbanyak:
+1. Nature & Wildlife Areas
+2. Beaches
+3. Religious Sites
+4. Water Parks
+5. Points of Interest & Landmarks
+
+--- Sel 87 ----------------------------------------
+
+[KODE]
+# Agregasi rating bulanan berdasarkan jenis atraksi
+monthly_attraction = (
+    ts_data[
+        ts_data['AttractionType'].isin(top_5_attraction)
+    ]
+    .groupby(['Tanggal', 'AttractionType'])
+    .agg(
+        Jumlah_Transaksi=('Rating', 'count'),
+        Rata_Rata_Rating=('Rating', 'mean')
+    )
+    .reset_index()
+)
+
+# Membentuk tabel rata-rata rating
+rating_pivot = monthly_attraction.pivot(
+    index='Tanggal',
+    columns='AttractionType',
+    values='Rata_Rata_Rating'
+)
+
+display(rating_pivot.round(3))
+
+[TABEL]
+(kolom bagian 1 dari 2)
+Tanggal    | Beaches | Nature & Wildlife Areas | Points of Interest & Landmarks | Religious Sites
+-----------+---------+-------------------------+--------------------------------+----------------
+2013-01-01 | 4.074   | 3.889                   | 2.800                          | 4.000
+2013-02-01 | 3.913   | 4.149                   | 4.200                          | 4.100
+2013-03-01 | 3.810   | 4.072                   | 4.100                          | 4.000
+2013-04-01 | 3.778   | 4.055                   | 4.500                          | 4.100
+2013-05-01 | 3.926   | 4.253                   | 4.000                          | 4.350
+...        | ...     | ...                     | ...                            | ...
+2022-06-01 | 5.000   | 4.000                   | 4.000                          | 4.667
+2022-07-01 | 3.857   | 4.357                   | 4.000                          | 4.667
+2022-08-01 | 3.222   | 3.833                   | 3.833                          | 4.286
+2022-09-01 | 4.000   | 4.000                   | 4.000                          | NaN
+2022-10-01 | 4.000   | 4.333                   | 3.000                          | 5.000
+
+(kolom bagian 2 dari 2)
+Tanggal    | Water Parks
+-----------+------------
+2013-01-01 | 4.652
+2013-02-01 | 4.700
+2013-03-01 | 4.756
+2013-04-01 | 4.694
+2013-05-01 | 4.619
+...        | ...
+2022-06-01 | 5.000
+2022-07-01 | 4.852
+2022-08-01 | 4.882
+2022-09-01 | 4.875
+2022-10-01 | 5.000
+
+--- Sel 88 ----------------------------------------
+
+[KODE]
+plt.figure(figsize=(15, 6))
+
+for attraction in top_5_attraction:
+    data_plot = rating_pivot[attraction].dropna()
+
+    plt.plot(
+        data_plot.index,
+        data_plot.values,
+        marker='o',
+        markersize=2,
+        label=attraction
+    )
+
+plt.title('Tren Rata-Rata Rating Berdasarkan Jenis Atraksi Wisata')
+plt.xlabel('Periode')
+plt.ylabel('Rata-Rata Rating')
+plt.ylim(1, 5)
+plt.legend(bbox_to_anchor=(1.02, 1), loc='upper left')
+plt.grid(alpha=0.3)
+plt.xticks(rotation=45)
+plt.tight_layout()
+plt.show()
+
+[GAMBAR] Tren Rata-Rata Rating Berdasarkan Jenis Atraksi Wisata (lima jenis dengan transaksi terbanyak).
+
+--- Sel 89 ----------------------------------------
+
+[KODE]
+annual_attraction = (
+    ts_data[
+        ts_data['AttractionType'].isin(top_5_attraction)
+    ]
+    .groupby(['VisitYear', 'AttractionType'])
+    .agg(
+        Jumlah_Transaksi=('Rating', 'count'),
+        Rata_Rata_Rating=('Rating', 'mean'),
+        Median_Rating=('Rating', 'median')
+    )
+    .reset_index()
+)
+
+display(annual_attraction.round(3))
+
+[TABEL]
+(indeks) | VisitYear | AttractionType                 | Jumlah_Transaksi | Rata_Rata_Rating | Median_Rating
+---------+-----------+--------------------------------+------------------+------------------+--------------
+0        | 2013      | Beaches                        | 398              | 3.902            | 4.0
+1        | 2013      | Nature & Wildlife Areas        | 989              | 4.096            | 4.0
+2        | 2013      | Points of Interest & Landmarks | 92               | 4.228            | 4.0
+3        | 2013      | Religious Sites                | 236              | 4.034            | 4.0
+4        | 2013      | Water Parks                    | 722              | 4.668            | 5.0
+5        | 2014      | Beaches                        | 670              | 3.803            | 4.0
+6        | 2014      | Nature & Wildlife Areas        | 1418             | 4.114            | 4.0
+7        | 2014      | Points of Interest & Landmarks | 307              | 4.221            | 4.0
+8        | 2014      | Religious Sites                | 701              | 4.184            | 4.0
+9        | 2014      | Water Parks                    | 1078             | 4.567            | 5.0
+10       | 2015      | Beaches                        | 1280             | 4.033            | 4.0
+11       | 2015      | Nature & Wildlife Areas        | 2304             | 4.187            | 4.0
+12       | 2015      | Points of Interest & Landmarks | 831              | 4.167            | 4.0
+13       | 2015      | Religious Sites                | 2113             | 4.283            | 4.0
+14       | 2015      | Water Parks                    | 878              | 4.610            | 5.0
+15       | 2016      | Beaches                        | 2909             | 3.824            | 4.0
+16       | 2016      | Nature & Wildlife Areas        | 2419             | 4.323            | 5.0
+17       | 2016      | Points of Interest & Landmarks | 1795             | 4.093            | 4.0
+18       | 2016      | Religious Sites                | 1775             | 4.262            | 4.0
+19       | 2016      | Water Parks                    | 1705             | 4.646            | 5.0
+20       | 2017      | Beaches                        | 2701             | 3.777            | 4.0
+21       | 2017      | Nature & Wildlife Areas        | 1845             | 4.318            | 5.0
+22       | 2017      | Points of Interest & Landmarks | 882              | 4.152            | 4.0
+23       | 2017      | Religious Sites                | 1246             | 4.120            | 4.0
+24       | 2017      | Water Parks                    | 641              | 4.682            | 5.0
+25       | 2018      | Beaches                        | 1823             | 3.732            | 4.0
+26       | 2018      | Nature & Wildlife Areas        | 2362             | 4.325            | 5.0
+27       | 2018      | Points of Interest & Landmarks | 1243             | 4.168            | 4.0
+28       | 2018      | Religious Sites                | 345              | 3.962            | 4.0
+29       | 2018      | Water Parks                    | 55               | 4.600            | 5.0
+30       | 2019      | Beaches                        | 999              | 4.050            | 4.0
+31       | 2019      | Nature & Wildlife Areas        | 1688             | 4.372            | 5.0
+32       | 2019      | Points of Interest & Landmarks | 1054             | 4.073            | 4.0
+33       | 2019      | Religious Sites                | 241              | 4.162            | 4.0
+34       | 2019      | Water Parks                    | 1127             | 4.702            | 5.0
+35       | 2020      | Beaches                        | 101              | 4.040            | 4.0
+36       | 2020      | Nature & Wildlife Areas        | 168              | 4.446            | 5.0
+37       | 2020      | Points of Interest & Landmarks | 24               | 4.208            | 4.5
+38       | 2020      | Religious Sites                | 34               | 4.147            | 5.0
+39       | 2020      | Water Parks                    | 119              | 4.613            | 5.0
+40       | 2021      | Beaches                        | 8                | 4.375            | 4.5
+41       | 2021      | Nature & Wildlife Areas        | 6                | 4.833            | 5.0
+42       | 2021      | Points of Interest & Landmarks | 5                | 4.400            | 5.0
+43       | 2021      | Religious Sites                | 4                | 4.500            | 4.5
+44       | 2021      | Water Parks                    | 5                | 4.800            | 5.0
+45       | 2022      | Beaches                        | 28               | 3.643            | 4.0
+46       | 2022      | Nature & Wildlife Areas        | 52               | 4.115            | 4.0
+47       | 2022      | Points of Interest & Landmarks | 19               | 3.895            | 4.0
+48       | 2022      | Religious Sites                | 16               | 4.500            | 5.0
+49       | 2022      | Water Parks                    | 99               | 4.889            | 5.0
+
+--- Sel 90 ----------------------------------------
+
+[KODE]
+# Fokus pada periode 2013–2019
+comparison_2013_2019 = (
+    annual_attraction[
+        annual_attraction['VisitYear'].between(2013, 2019)
+    ]
+    .pivot(
+        index='AttractionType',
+        columns='VisitYear',
+        values='Rata_Rata_Rating'
+    )
+)
+
+display(comparison_2013_2019.round(3))
+
+[TABEL]
+AttractionType                 | 2013  | 2014  | 2015  | 2016  | 2017  | 2018  | 2019
+-------------------------------+-------+-------+-------+-------+-------+-------+------
+Beaches                        | 3.902 | 3.803 | 4.033 | 3.824 | 3.777 | 3.732 | 4.050
+Nature & Wildlife Areas        | 4.096 | 4.114 | 4.187 | 4.323 | 4.318 | 4.325 | 4.372
+Points of Interest & Landmarks | 4.228 | 4.221 | 4.167 | 4.093 | 4.152 | 4.168 | 4.073
+Religious Sites                | 4.034 | 4.184 | 4.283 | 4.262 | 4.120 | 3.962 | 4.162
+Water Parks                    | 4.668 | 4.567 | 4.610 | 4.646 | 4.682 | 4.600 | 4.702
+
+--- Sel 91 ----------------------------------------
+
+[KODE]
+import seaborn as sns
+import matplotlib.pyplot as plt
+
+plt.figure(figsize=(12, 5))
+
+sns.heatmap(
+    comparison_2013_2019,
+    annot=True,
+    fmt='.2f',
+    cmap='YlGnBu',
+    vmin=3,
+    vmax=5,
+    linewidths=0.5
+)
+
+plt.title('Heatmap Rata-Rata Rating Berdasarkan Jenis Atraksi (2013–2019)')
+plt.xlabel('Tahun')
+plt.ylabel('Jenis Atraksi')
+plt.tight_layout()
+plt.show()
+
+[GAMBAR] Heatmap Rata-Rata Rating Berdasarkan Jenis Atraksi (2013–2019). Nilainya sama dengan tabel pada sel 90.
+
+--- Sel 92 ----------------------------------------
+
+[KODE]
+rating_change = (
+    comparison_2013_2019[[2013, 2019]]
+    .copy()
+)
+
+rating_change['Perubahan_Rating'] = (
+    rating_change[2019] - rating_change[2013]
+)
+
+rating_change = rating_change.sort_values(
+    'Perubahan_Rating',
+    ascending=False
+)
+
+display(rating_change.round(3))
+
+[TABEL]
+AttractionType                 | 2013  | 2019  | Perubahan_Rating
+-------------------------------+-------+-------+-----------------
+Nature & Wildlife Areas        | 4.096 | 4.372 | 0.276
+Beaches                        | 3.902 | 4.050 | 0.148
+Religious Sites                | 4.034 | 4.162 | 0.128
+Water Parks                    | 4.668 | 4.702 | 0.034
+Points of Interest & Landmarks | 4.228 | 4.073 | -0.155
+
+--- Sel 93 ----------------------------------------
+
+[KODE]
+from scipy.stats import spearmanr
+
+trend_results = []
+
+for attraction in top_5_attraction:
+
+    subset = annual_attraction[
+        (annual_attraction['AttractionType'] == attraction) &
+        (annual_attraction['VisitYear'].between(2013, 2019))
+    ].sort_values('VisitYear')
+
+    rho, p_value = spearmanr(
+        subset['VisitYear'],
+        subset['Rata_Rata_Rating']
+    )
+
+    if p_value < 0.05:
+        if rho > 0:
+            conclusion = 'Kecenderungan meningkat'
+        elif rho < 0:
+            conclusion = 'Kecenderungan menurun'
+        else:
+            conclusion = 'Tidak ada kecenderungan'
+    else:
+        conclusion = 'Belum terdapat bukti tren monotonik'
+
+    trend_results.append({
+        'AttractionType': attraction,
+        'Spearman_Rho': rho,
+        'P_Value': p_value,
+        'Kesimpulan': conclusion
+    })
+
+trend_results = pd.DataFrame(trend_results)
+
+display(trend_results.round(4))
+
+[TABEL]
+(indeks) | AttractionType                 | Spearman_Rho | P_Value | Kesimpulan
+---------+--------------------------------+--------------+---------+------------------------------------
+0        | Nature & Wildlife Areas        | 0.9643       | 0.0005  | Kecenderungan meningkat
+1        | Beaches                        | -0.0714      | 0.8790  | Belum terdapat bukti tren monotonik
+2        | Religious Sites                | -0.2143      | 0.6445  | Belum terdapat bukti tren monotonik
+3        | Water Parks                    | 0.3929       | 0.3833  | Belum terdapat bukti tren monotonik
+4        | Points of Interest & Landmarks | -0.7500      | 0.0522  | Belum terdapat bukti tren monotonik
+
+--- Sel 94 ----------------------------------------
+
+[KODE]
+nature_data = annual_attraction[
+    (annual_attraction['AttractionType'] == 'Nature & Wildlife Areas') &
+    (annual_attraction['VisitYear'].between(2013, 2019))
+].sort_values('VisitYear')
+
+fig, ax1 = plt.subplots(figsize=(11, 5))
+
+ax1.plot(
+    nature_data['VisitYear'],
+    nature_data['Rata_Rata_Rating'],
+    marker='o'
+)
+ax1.set_xlabel('Tahun')
+ax1.set_ylabel('Rata-Rata Rating')
+ax1.set_ylim(1, 5)
+ax1.grid(alpha=0.3)
+
+ax2 = ax1.twinx()
+ax2.bar(
+    nature_data['VisitYear'],
+    nature_data['Jumlah_Transaksi'],
+    alpha=0.25
+)
+ax2.set_ylabel('Jumlah Transaksi')
+
+plt.title('Tren Rating dan Jumlah Transaksi Nature & Wildlife Areas')
+plt.tight_layout()
+plt.show()
+
+[GAMBAR] Tren Rating (garis) dan Jumlah Transaksi (batang) Nature & Wildlife Areas, 2013–2019.
+
+====================================================================================================
+GLOSARIUM (tambahan penerjemah)
+====================================================================================================
+- Dataset / master dataset: Kumpulan data; master dataset adalah tabel gabungan dari kesembilan tabel.
+- Primary key / foreign key: Kolom identitas unik suatu tabel / kolom yang merujuk ke identitas pada tabel lain.
+- Merge (left join): Penggabungan tabel dengan mempertahankan seluruh baris tabel utama (kiri).
+- Missing value: Nilai kosong atau tidak tersedia.
+- Data Understanding: Tahap memahami struktur, isi, dan kualitas data.
+- Preprocessing: Pra-pemrosesan: penyiapan data sebelum dianalisis.
+- H₀ (hipotesis nol): Dalam konteks ini: distribusi rating semua jenis destinasi sama.
+- P-value: Peluang memperoleh hasil seekstrem data jika H₀ benar. Keluaran “0.0” berarti sangat kecil (ditulis p < 0,001), bukan nol mutlak.
+- Kruskal-Wallis: Uji nonparametrik untuk membandingkan tiga kelompok atau lebih berdasarkan peringkat.
+- Dunn’s Post-Hoc Test: Uji lanjut berpasangan untuk mengetahui kelompok mana yang berbeda.
+- Koreksi Bonferroni: Penyesuaian p-value agar risiko kesalahan akibat banyak perbandingan terkendali.
+- Epsilon squared: Ukuran besar efek untuk uji Kruskal-Wallis.
+- Mean rank: Rata-rata peringkat; semakin tinggi, semakin cenderung tinggi ratingnya.
+- Random seed: Angka awal pengacakan agar hasil pengambilan sampel dapat diulang.
+- Sensitivity analysis: Uji kestabilan: memeriksa apakah kesimpulan berubah bila pengaturan diubah.
+- Korelasi Spearman: Ukuran hubungan monotonik berbasis peringkat, bernilai -1 sampai 1.
+- Heatmap: Peta panas: tabel yang nilainya digambarkan dengan gradasi warna.
+- Nature & Wildlife Areas: Kawasan alam dan satwa liar.
+- Beaches: Pantai.
+- Religious Sites: Situs keagamaan.
+- Water Parks: Taman air.
+- Points of Interest & Landmarks: Objek menarik dan ikon/penanda kota.
+- Volcanos: Gunung berapi.
+- Waterfalls: Air terjun.
+- Flea & Street Markets: Pasar loak dan pasar jalanan.
+- History Museums / Speciality Museums: Museum sejarah / museum tematik khusus.
+- Historic Sites / Ancient Ruins: Situs bersejarah / reruntuhan kuno.
+- National Parks: Taman nasional.
+- Ballets: Pertunjukan balet/tari.
+- Caverns & Caves: Gua dan rongga gua.
+- Neighborhoods: Kawasan permukiman/lingkungan kota.
+- Spas: Spa.
+- VisitMode: Business, Couples, Family, Friends: Tipe kunjungan: perjalanan bisnis, pasangan, keluarga, teman.
+- Contenent: Ejaan asli nama kolom data untuk benua (continent).
