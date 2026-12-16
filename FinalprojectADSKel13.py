@@ -198,6 +198,15 @@ FK_CHECKS = {
 }
 
 
+MASTER_COLS = {"TransactionId", "UserId", "AttractionId", "Rating",
+               "AttractionType", "Country", "Contenent"}
+
+
+def is_master(df):
+    """Mengenali master dataset (hasil gabungan 9 tabel) dari kolomnya."""
+    return MASTER_COLS <= set(df.columns)
+
+
 def classify(df):
     """Mengenali jenis tabel dari kolomnya (tidak bergantung pada nama file)."""
     c = set(df.columns)
@@ -240,7 +249,7 @@ def read_sources(sources):
             continue
         for sh, df in sheets.items():
             df.columns = [str(c).strip() for c in df.columns]
-            if sh == "Master_Dataset":
+            if sh == "Master_Dataset" or is_master(df):
                 master_ready = df
                 log.append(f"✅ {name} › {sh}: master dataset siap pakai ({len(df):,} baris)")
                 continue
@@ -532,6 +541,12 @@ def page_data():
                      "Baris": len(df) if df is not None else None,
                      "Kolom": len(df.columns) if df is not None else None})
     st.dataframe(pd.DataFrame(rows), hide_index=True)
+    if "master" in st.session_state and not tables:
+        note(f"Yang dimuat adalah <b>master dataset siap pakai</b> "
+             f"({len(st.session_state['master']):,} baris, {st.session_state['master'].shape[1]} kolom), "
+             "jadi status sembilan tabel mentah memang kosong. Seluruh halaman analisis tetap bisa dipakai. "
+             "Hanya pemeriksaan Primary Key, Foreign Key, dan Konsistensi Geografis yang butuh sembilan tabel mentah.",
+             "Mode master dataset")
 
     st.markdown("### 🔗 Relasi antartabel")
     rel = pd.DataFrame([{"Relasi": k, "Kolom asal": f"{TABLE_INFO[v[0]][0]}.{v[1]}",
